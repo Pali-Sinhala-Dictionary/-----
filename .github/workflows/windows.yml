@@ -1,10 +1,10 @@
 # =====================================================================
-#  Pāli Sinhala Ultimate (PSU) — offline Windows app (Tauri) build
+#  Pali-Sinhala Explanatory Dictionary (PSED) — offline Windows app (Tauri) build
 #  අවශ්‍ය විට පමණක්:  GitHub → Actions → "Windows build" → Run workflow → version (උදා: 1.0.0) → Run workflow
 #  ප්‍රතිඵලය: එම run එකේ "Artifacts" යටතේ  dpsd-windows-…
-#    • PSU_x.y.z_x64-setup.exe  — install කිරීමේදී තෝරාගත හැක:
+#    • PSED_x.y.z_x64-setup.exe  — install කිරීමේදී තෝරාගත හැක:
 #        "මට පමණක්" (Administrator අවසර අවශ්‍ය නැත)  හෝ  "සියලු පරිශීලකයින්ට" (Administrator)
-#    • PSU_x.y.z_x64_en-US.msi   — සියලු පරිශීලකයින්ට (Administrator / IT deployment)
+#    • PSED_x.y.z_x64_en-US.msi   — සියලු පරිශීලකයින්ට (Administrator / IT deployment)
 # =====================================================================
 name: Windows build
 
@@ -91,8 +91,8 @@ jobs:
         if: github.event_name == 'workflow_dispatch'
         run: |
           mkdir -p /c/rel
-          cp /c/bc/desktop-app/src-tauri/target/release/bundle/nsis/*.exe "/c/rel/PSU-Setup.exe"
-          cp /c/bc/desktop-app/src-tauri/target/release/bundle/msi/*.msi "/c/rel/PSU.msi"
+          cp /c/bc/desktop-app/src-tauri/target/release/bundle/nsis/*.exe "/c/rel/PSED-Setup.exe"
+          cp /c/bc/desktop-app/src-tauri/target/release/bundle/msi/*.msi "/c/rel/PSED.msi"
 
       - name: Publish GitHub Release
         if: github.event_name == 'workflow_dispatch'
@@ -100,17 +100,17 @@ jobs:
         with:
           tag_name: windows-v${{ env.APP_VERSION }}
           target_commitish: ${{ github.sha }}
-          name: PSU Windows ${{ env.APP_VERSION }}
+          name: PSED Windows ${{ env.APP_VERSION }}
           body: |
-            Pāli Sinhala Ultimate (PSU) — Windows ${{ env.APP_VERSION }} (offline)
-            • PSU-Setup.exe — install කිරීමේදී "මට පමණක්" (Administrator අවශ්‍ය නැත) හෝ "සියලු පරිශීලකයින්ට" තෝරන්න.
-            • PSU.msi — Administrator ලවා සියලු පරිශීලකයින්ට.
+            Pali-Sinhala Explanatory Dictionary (PSED) — Windows ${{ env.APP_VERSION }} (offline)
+            • PSED-Setup.exe — install කිරීමේදී "මට පමණක්" (Administrator අවශ්‍ය නැත) හෝ "සියලු පරිශීලකයින්ට" තෝරන්න.
+            • PSED.msi — Administrator ලවා සියලු පරිශීලකයින්ට.
             "Windows protected your PC" පෙන්වුවහොත්: More info → Run anyway.
 
             ${{ inputs.notes }}
           files: |
-            C:/rel/PSU-Setup.exe
-            C:/rel/PSU.msi
+            C:/rel/PSED-Setup.exe
+            C:/rel/PSED.msi
           make_latest: false
           overwrite_files: true
 
@@ -120,11 +120,11 @@ jobs:
         env:
           VERSION: ${{ env.APP_VERSION }}
           NOTES: ${{ inputs.notes }}
-          URL: https://github.com/${{ github.repository }}/releases/download/windows-v${{ env.APP_VERSION }}/PSU-Setup.exe
+          URL: https://github.com/${{ github.repository }}/releases/download/windows-v${{ env.APP_VERSION }}/PSED-Setup.exe
           PAGE: https://github.com/${{ github.repository }}/releases/tag/windows-v${{ env.APP_VERSION }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          export SIZE=$(stat -c%s /c/rel/PSU-Setup.exe)
+          export SIZE=$(stat -c%s /c/rel/PSED-Setup.exe)
           SITE=/c/site
           for i in 1 2 3; do
             rm -rf "$SITE"

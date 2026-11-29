@@ -1,7 +1,7 @@
 [package]
 name = "pali-sinhala-dictionary"
 version = "1.0.0"
-description = "Pāli Sinhala Ultimate (PSU) — විස්තරාර්ථ සහිත පාලි සිංහල ශබ්දකෝෂය"
+description = "Pali-Sinhala Explanatory Dictionary (PSED) — අර්ථ විවරණ සහිත පාලි සිංහල ශබ්දකෝෂය"
 edition = "2021"
 
 [build-dependencies]

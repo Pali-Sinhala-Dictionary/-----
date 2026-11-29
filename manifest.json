@@ -1,8 +1,8 @@
 {
   "id": "pali-sinhala-dictionary-pwa",
-  "name": "Pāli Sinhala Ultimate (PSU)",
-  "short_name": "PSU",
-  "description": "විස්තරාර්ථ සහිත පාලි සිංහල ශබ්දකෝෂය — Offline පරිශීලනය කළ හැකි පාලි-සිංහල සහ සිංහල-ඉංග්‍රීසි ශබ්දකෝෂය",
+  "name": "Pali-Sinhala Explanatory Dictionary (PSED)",
+  "short_name": "PSED",
+  "description": "අර්ථ විවරණ සහිත පාලි සිංහල ශබ්දකෝෂය — Offline පරිශීලනය කළ හැකි පාලි-සිංහල සහ සිංහල-ඉංග්‍රීසි ශබ්දකෝෂය",
   "lang": "si",
   "dir": "ltr",
   "start_url": "./index.html",
