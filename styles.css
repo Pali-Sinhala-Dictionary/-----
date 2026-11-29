@@ -4116,3 +4116,54 @@ body.dark-theme .sel-lookup-go {
 body.dark-theme .sel-lookup-close:hover {
     background: rgba(179, 136, 255, 0.14);
 }
+
+
+/* =========================================================
+   ආසන්න (fuzzy) සෙවුම — "ඔබ සෙව්වේ මෙයද?" සහ ≈ suggestions
+   ========================================================= */
+.suggestion-item.suggestion-fuzzy::before {
+    content: '≈ ';
+    color: var(--text-secondary);
+    opacity: 0.75;
+}
+.fuzzy-note {
+    margin: 4px 2px 12px;
+    padding: 8px 12px;
+    font-size: 15px;
+    color: var(--text-secondary);
+    border-left: 3px solid var(--secondary-color);
+    background: var(--panel-bg);
+    border-radius: 8px;
+}
+.fuzzy-box {
+    margin: 4px 0 14px;
+    padding: 12px 14px;
+    background: var(--card-bg);
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+}
+.fuzzy-title {
+    font-size: 15px;
+    color: var(--text-secondary);
+    margin-bottom: 10px;
+}
+.fuzzy-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.fuzzy-chip {
+    font: inherit;
+    font-size: 17px;
+    padding: 6px 14px;
+    border-radius: 18px;
+    border: 1px solid var(--border-color);
+    background: var(--card-bg-strong);
+    color: var(--primary-color);
+    cursor: pointer;
+    transition: background 0.18s ease;
+}
+.fuzzy-chip:hover,
+.fuzzy-chip:focus-visible {
+    background: var(--nav-active-bg);
+}
