@@ -9,12 +9,12 @@
     "notes": "අලුත් ඇප් එක install කළ පසු පැරණි ඇප් එක ඉවත් කරන්න"
   },
   "android_apk": {
-    "versionCode": 5,
-    "versionName": "1.0.5",
-    "url": "https://github.com/Pali-Sinhala-Dictionary/DPSD/releases/download/android-v1.0.5/PSU.apk",
-    "page": "https://github.com/Pali-Sinhala-Dictionary/DPSD/releases/tag/android-v1.0.5",
-    "size": 15232424,
-    "date": "2026-11-27",
+    "versionCode": 6,
+    "versionName": "1.0.6",
+    "url": "https://github.com/Pali-Sinhala-Dictionary/DPSD/releases/download/android-v1.0.6/PSED.apk",
+    "page": "https://github.com/Pali-Sinhala-Dictionary/DPSD/releases/tag/android-v1.0.6",
+    "size": 15484628,
+    "date": "2026-11-29",
     "notes": ""
   },
   "windows": {
