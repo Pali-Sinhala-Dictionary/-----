@@ -543,8 +543,11 @@ function onAllDictsLoaded() {
     updateDictLoadUI();
     restoreSearchAfterReload();
 
-    // Inflections index එක පසුබිමින් warm up කරන්න
-    const warmUpInflections = () => { getInflectionIndex().catch(() => {}); };
+    // Inflections index එක සහ ආසන්න සෙවුම් index එක පසුබිමින් warm up කරන්න
+    const warmUpInflections = () => {
+        getInflectionIndex().catch(() => {});
+        try { warmFuzzyIndexes(); } catch (e) { console.warn('fuzzy index:', e); }
+    };
     if ('requestIdleCallback' in window) {
         requestIdleCallback(warmUpInflections);
     } else {
@@ -1450,7 +1453,9 @@ function buildInflectionRefCard(ref) {
 // Index එක සූදානම් වූ පසු: පරිශීලකයා තවමත් ටයිප් කරමින් සිටී නම් suggestions යළි ගණනය කරයි
 function refreshSuggestionsIfTyping() {
     try {
-        if (document.activeElement === searchInput && searchInput.value.trim()) updateSuggestions();
+        // දැනටමත් සෙවූ වචනයක් නම් (Enter එබූ පසු) suggestions නැවත විවෘත නොකරයි
+        const v = searchInput.value.trim();
+        if (document.activeElement === searchInput && v && !(lastSearch && lastSearch.query === v)) updateSuggestions();
     } catch (e) { /* ignore */ }
 }
 
@@ -2165,6 +2170,252 @@ window.toggleInflection = function (id, headword) {
         });
 };
 
+// ================================================================
+// ආසන්න (fuzzy) සෙවුම
+// හරියටම ගැළපෙන වචනයක් නැති විට, අක්ෂර වින්‍යාසය ආසන්න වචන සොයයි.
+//
+// ① සමාන කිරීම (fuzzyKey): ටයිප් කිරීමේදී බොහෝ විට පටලැවෙන අකුරු එකම
+//    ආකාරයකට හරවා සසඳයි —
+//      • දීර්ඝ / හ්‍රස්ව:  ආ ා→අ,  ඊ ී→ඉ ි,  ඌ ූ→උ ු,  ඒ ේ→එ ෙ,  ඕ ෝ→ඔ ො,  ඈ ෑ→ඇ ැ
+//      • ණ→න,  ළ→ල,  ශ ෂ→ස,  ඥ→ඤ්ඤ,  ඟ ඬ ඳ ඹ→ග ඩ ද බ
+//      • වෙනත් ව්‍යඤ්ජනයකට පෙර ඞ් ඤ් ණ් න් ම්→ං  (සඞ්ඝ = සංඝ, සම්බුද්ධ = සංබුද්ධ);
+//        දෙබිඩි (ම්ම, න්න, ඤ්ඤ) එලෙසම තබයි
+//      • හල් කිරීම (්), ZWJ, හිස්තැන්, ඉරි ආදිය ඉවත් කරයි
+//    උදා: නේම්සෝ → නෙම්සො,  පඥා → පඤ්ඤා,  ධම්මපදෙ → ධම්මපද…
+//
+// ② සංස්කරණ දුර (edit distance): අකුරක් අඩු / වැඩි / වෙනස් / මාරු වූ
+//    වචන සොයයි. මහාප්‍රාණ-අල්පප්‍රාණ (ත/ථ, ද/ධ…), දන්ත-මූර්ධජ (ත/ට…),
+//    ව/බ, ං/න/ම වෙනස්කම් සහ දෙබිඩි අකුරක් අඩු/වැඩි වීම (ධම / ධම්ම)
+//    අඩු දුරක් ලෙස ගණන් ගනී.
+//
+// සෙවුම් අනුපිළිවෙළ: හරියටම → සමාන කළ ගැළපුම → අඩංගු වචන → තේරුම්
+//                   → (කිසිවක් නැත්නම් / හරියටම නැත්නම්) "ඔබ සෙව්වේ මෙයද?" වචන
+// ================================================================
+const FUZZY_CHAR_MAP = {
+    'ආ': 'අ', 'ඈ': 'ඇ', 'ඊ': 'ඉ', 'ඌ': 'උ', 'ඒ': 'එ', 'ඕ': 'ඔ', 'ඖ': 'ඔ',
+    'ා': '', 'ෑ': 'ැ', 'ී': 'ි', 'ූ': 'ු', 'ේ': 'ෙ', 'ෝ': 'ො', 'ෞ': 'ො', 'ෲ': 'ෘ',
+    'ණ': 'න', 'ළ': 'ල', 'ශ': 'ස', 'ෂ': 'ස', 'ඥ': 'ඤඤ',
+    'ඟ': 'ග', 'ඬ': 'ඩ', 'ඳ': 'ද', 'ඹ': 'බ', 'ඦ': 'ජ'
+};
+const FUZZY_NASAL_RE = /([ඞඤණනම])\u0dca(?=([\u0d9a-\u0dc6]))/g;   // ව්‍යඤ්ජනයකට පෙර නාසික්‍ය + හල්
+const FUZZY_DROP_RE = /[^ං-෴a-z]|[්]/g;           // හල්, ZWJ, ඉලක්කම්, විරාම ලකුණු…
+
+function fuzzyKey(str) {
+    let s = String(str || '').normalize('NFC').toLowerCase()
+        .replace(FUZZY_NASAL_RE, (all, nas, next) => (nas === next ? all : 'ං'));
+    let out = '';
+    for (const ch of s) {
+        const m = FUZZY_CHAR_MAP[ch];
+        out += (m === undefined) ? ch : m;
+    }
+    return out.replace(FUZZY_DROP_RE, '');
+}
+
+// අඩු දුරක් ලෙස ගණන් ගන්නා අකුරු යුගල (0.5)
+const FUZZY_NEAR_PAIRS = (function () {
+    const groups = [
+        'කඛ', 'ගඝ', 'චඡ', 'ජඣ', 'ටඨ', 'ඩඪ', 'තථ', 'දධ', 'පඵ', 'බභ',   // අල්පප්‍රාණ / මහාප්‍රාණ
+        'තට', 'ථඨ', 'දඩ', 'ධඪ',                                        // දන්ත / මූර්ධජ
+        'වබ', 'ංනම'
+    ];
+    const set = new Set();
+    groups.forEach(g => {
+        for (let i = 0; i < g.length; i++)
+            for (let j = 0; j < g.length; j++)
+                if (i !== j) set.add(g.charCodeAt(i) * 65536 + g.charCodeAt(j));
+    });
+    return set;
+})();
+
+// බර තැබූ Damerau-Levenshtein (OSA). max ඉක්මවන විට Infinity (ඉක්මනින් නවතියි).
+// අකුරක් එකතු / ඉවත් කිරීම: දෙබිඩි අකුරක් නම් (ධම ↔ ධමම) 0.5, නැත්නම් 1
+const _fzRows = [[], [], []];
+function fuzzyDistance(a, b, max) {
+    const n = a.length, m = b.length;
+    let prev2 = _fzRows[0], prev = _fzRows[1], cur = _fzRows[2];
+    prev[0] = 0;
+    for (let j = 1; j <= m; j++)
+        prev[j] = prev[j - 1] + ((j > 1 && b.charCodeAt(j - 1) === b.charCodeAt(j - 2)) ? 0.5 : 1);
+    for (let i = 1; i <= n; i++) {
+        const ca = a.charCodeAt(i - 1);
+        const delA = (i > 1 && ca === a.charCodeAt(i - 2)) ? 0.5 : 1;
+        cur[0] = prev[0] + delA;
+        let rowMin = cur[0];
+        for (let j = 1; j <= m; j++) {
+            const cb = b.charCodeAt(j - 1);
+            let v = prev[j - 1] + (ca === cb ? 0 : (FUZZY_NEAR_PAIRS.has(ca * 65536 + cb) ? 0.5 : 1));
+            const del = prev[j] + delA;
+            if (del < v) v = del;
+            const ins = cur[j - 1] + ((j > 1 && cb === b.charCodeAt(j - 2)) ? 0.5 : 1);
+            if (ins < v) v = ins;
+            if (i > 1 && j > 1 && ca === b.charCodeAt(j - 2) && a.charCodeAt(i - 2) === cb) {
+                const tr = prev2[j - 2] + 1;
+                if (tr < v) v = tr;
+            }
+            cur[j] = v;
+            if (v < rowMin) rowMin = v;
+        }
+        if (rowMin > max) return Infinity;
+        const t = prev2; prev2 = prev; prev = cur; cur = t;
+    }
+    return prev[m] <= max ? prev[m] : Infinity;
+}
+
+// ශබ්දකෝෂයක වචන → fuzzyKey index. දත්ත පූරණය වූ පසු පසුබිමින් සාදයි (warmFuzzyIndexes);
+// ඊට පෙර අවශ්‍ය වුවහොත් ඉතිරි කොටස එවෙලේම සාදයි. දත්ත එකතු වන විට වැඩි කරයි.
+function _fuzzyIndexStep(dict, limit) {
+    const data = dict.data;
+    if (!Array.isArray(data)) return null;
+    let fz = dict._fuzzy;
+    if (!fz || fz.ref !== data || fz.n > data.length) {
+        fz = dict._fuzzy = { ref: data, n: 0, words: [], keys: [], byKey: new Map(), byLen: [], seen: new Set() };
+    }
+    const end = Math.min(data.length, fz.n + limit);
+    for (let i = fz.n; i < end; i++) {
+        const item = data[i];
+        if (!item || !item.word || fz.seen.has(item.word)) continue;
+        fz.seen.add(item.word);
+        const k = fuzzyKey(item.word);
+        if (!k) continue;
+        const idx = fz.words.length;
+        fz.words.push(item.word);
+        fz.keys.push(k);
+        const b = fz.byKey.get(k);
+        if (b) b.push(item.word); else fz.byKey.set(k, [item.word]);
+        (fz.byLen[k.length] || (fz.byLen[k.length] = [])).push(idx);
+    }
+    fz.n = end;
+    return fz;
+}
+function getFuzzyIndex(dict) {
+    return _fuzzyIndexStep(dict, Infinity);
+}
+function warmFuzzyIndexes() {
+    const dicts = availableDicts.filter(d => d.enabled && Array.isArray(d.data) && d.data.length);
+    let di = 0;
+    const step = () => {
+        while (di < dicts.length) {
+            const d = dicts[di];
+            const fz = _fuzzyIndexStep(d, 4000);
+            if (!fz || fz.n >= d.data.length) { di++; continue; }
+            setTimeout(step, 0);       // main thread එකට නිදහස් වී ඉදිරියට
+            return;
+        }
+    };
+    step();
+}
+
+// ටයිප් කළ වචනයේ (සහ Singlish විකල්පවල) සමාන කළ keys
+function fuzzyQueryKeys(query, possibleMatches) {
+    const keys = new Set();
+    const add = s => { const k = fuzzyKey(s); if (k) keys.add(k); };
+    add(query);
+    (possibleMatches || []).forEach(add);
+    return Array.from(keys).slice(0, 80);
+}
+
+// සමාන කළ key එක හරියටම ගැළපෙන වචන
+function fuzzyExactWords(dict, qkeys) {
+    const fz = getFuzzyIndex(dict);
+    if (!fz) return [];
+    const out = new Set();
+    qkeys.forEach(k => (fz.byKey.get(k) || []).forEach(w => out.add(w)));
+    return Array.from(out);
+}
+
+// සමාන කළ key එකෙන් ආරම්භ වන වචන (suggestions සඳහා)
+function fuzzyPrefixWords(dict, qkeys, limit) {
+    const fz = getFuzzyIndex(dict);
+    if (!fz || !qkeys.length) return [];
+    const out = [];
+    for (let i = 0; i < fz.keys.length && out.length < limit * 4; i++) {
+        const k = fz.keys[i];
+        for (let q = 0; q < qkeys.length; q++) {
+            if (k.startsWith(qkeys[q])) { out.push({ word: fz.words[i], extra: k.length - qkeys[q].length }); break; }
+        }
+    }
+    out.sort((a, b) => a.extra - b.extra || a.word.length - b.word.length);
+    return out.slice(0, limit).map(o => o.word);
+}
+
+// සංස්කරණ දුර අනුව ආසන්නම වචන  → [{ word, dist }]
+function fuzzyNearWords(dict, query, limit) {
+    const q = fuzzyKey(query);
+    const len = q.length;
+    if (len < 3) return [];
+    const max = len <= 4 ? 1 : len <= 7 ? 1.5 : 2;
+    const fz = getFuzzyIndex(dict);
+    if (!fz) return [];
+    const found = [];
+    const spread = Math.floor(max * 2);                 // දෙබිඩි අකුරු 0.5 බැගින් — දිගෙහි වෙනස උපරිම max*2
+    for (let L = Math.max(1, len - spread); L <= len + spread; L++) {
+        const bucket = fz.byLen[L];
+        if (!bucket) continue;
+        for (let t = 0; t < bucket.length; t++) {
+            const i = bucket[t];
+            const k = fz.keys[i];
+            const d = fuzzyDistance(q, k, max);
+            if (d !== Infinity) found.push({ word: fz.words[i], dist: d, lenDiff: Math.abs(L - len), first: k[0] === q[0] ? 0 : 1 });
+        }
+    }
+    found.sort((a, b) => a.dist - b.dist || a.first - b.first || a.lenDiff - b.lenDiff || a.word.length - b.word.length);
+    return found.slice(0, limit);
+}
+
+// සක්‍රීය සියලු ශබ්දකෝෂවලින් ආසන්නම වචන (අනුපිටපත් නැතිව)
+function fuzzyNearAllDicts(query, limit) {
+    const all = [];
+    availableDicts.filter(d => d.enabled && Array.isArray(d.data) && d.data.length).forEach((d, rank) => {
+        fuzzyNearWords(d, query, limit).forEach(r => { r.rank = rank; all.push(r); });
+    });
+    // සමාන දුරක් ඇති විට පාලි ශබ්දකෝෂයේ වචන මුලින්
+    all.sort((a, b) => a.dist - b.dist || a.first - b.first || a.rank - b.rank || a.lenDiff - b.lenDiff);
+    const seen = new Set(), out = [];
+    for (const r of all) {
+        if (seen.has(r.word)) continue;
+        seen.add(r.word); out.push(r);
+        if (out.length >= limit) break;
+    }
+    return out;
+}
+
+// "ඔබ සෙව්වේ මෙයද?" — තට්ටු කළ හැකි වචන පේළිය
+function buildFuzzyDidYouMean(query, near, nothingElse) {
+    const box = document.createElement('div');
+    box.className = 'fuzzy-box';
+    const title = document.createElement('div');
+    title.className = 'fuzzy-title';
+    title.textContent = nothingElse
+        ? '“' + query + '” හමු නොවීය. ඔබ සෙව්වේ මේ වචනයක්ද?'
+        : 'ආසන්න අක්ෂර වින්‍යාසය සහිත වචන:';
+    box.appendChild(title);
+    const list = document.createElement('div');
+    list.className = 'fuzzy-chips';
+    near.forEach(r => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'fuzzy-chip';
+        b.textContent = r.word;
+        b.onclick = () => {
+            searchInput.value = r.word;
+            suggestionsBox.style.display = 'none';
+            addToSearchHistory(r.word);
+            performSearch(r.word, true);
+            window.scrollTo(0, 0);
+        };
+        list.appendChild(b);
+    });
+    box.appendChild(list);
+    return box;
+}
+
+function buildFuzzyNote(query) {
+    const note = document.createElement('div');
+    note.className = 'fuzzy-note';
+    note.textContent = '“' + query + '” හරියටම හමු නොවීය — ආසන්න අක්ෂර වින්‍යාසය අනුව:';
+    return note;
+}
+
 // --- Search Input & Suggestions ---
 let searchTimeout;
 
@@ -2226,14 +2477,26 @@ function updateSuggestions() {
         // (suggestions box එක උසට සීමා වන නිසා ඉංග්‍රීසි වචන scroll නොකර පෙනීමට මැදට දමයි)
         const inflSug = getInflectionSuggestions(rawQuery, possibleMatches, headMatches);
         const headSug = Array.from(headMatches).map(w => ({ word: w, hint: '' }));
-        const suggestions = inflSug
+        let suggestions = inflSug
             .concat(headSug.slice(0, 2), english, headSug.slice(2))
             .slice(0, 10);
+
+        // කිසිවක් නැත්නම් — ආසන්න අක්ෂර වින්‍යාසය සහිත වචන (≈ ලකුණින්)
+        if (suggestions.length === 0 && rawQuery.length >= 2) {
+            const qkeys = fuzzyQueryKeys(rawQuery, possibleMatches);
+            const seen = new Set();
+            let fuzzy = [];
+            availableDicts.filter(d => d.enabled && Array.isArray(d.data) && d.data.length).forEach(d => {
+                fuzzyPrefixWords(d, qkeys, 8).forEach(w => { if (!seen.has(w)) { seen.add(w); fuzzy.push(w); } });
+            });
+            if (fuzzy.length === 0 && !latinQuery) fuzzy = fuzzyNearAllDicts(rawQuery, 8).map(r => r.word);
+            suggestions = fuzzy.slice(0, 8).map(w => ({ word: w, hint: '', fuzzy: true }));
+        }
 
         if (suggestions.length > 0) {
             suggestions.forEach(sug => {
                 const div = document.createElement('div');
-                div.className = 'suggestion-item';
+                div.className = 'suggestion-item' + (sug.fuzzy ? ' suggestion-fuzzy' : '');
 
                 const main = document.createElement('span');
                 main.textContent = sug.word;
@@ -2660,6 +2923,15 @@ function performSearch(query, exactOnly = false) {
 
     resultsContainer.innerHTML = "";
     let hasResults = false;
+    let anyExact = false;          // කිසියම් ශබ්දකෝෂයක හරියටම ගැළපුමක් ලැබුණාද
+    let usedFuzzyKey = false;      // සමාන කළ (ආසන්න) අක්ෂර වින්‍යාසයෙන් ලැබුණාද
+    // වෙනත් ශබ්දකෝෂයක හරියටම ඇත්නම් සමාන කළ ගැළපුම් මඟ හරියි
+    const exactAnywhere = availableDicts.some(d => d.enabled && Array.isArray(d.data) && d.data.some(item => {
+        if (!item || !item.word) return false;
+        const w = item.word.toLowerCase().trim();
+        return w === lowerQuery || possibleMatches.some(pm => w === pm);
+    }));
+    const fuzzyKeys = (exactOnly || exactAnywhere) ? [] : fuzzyQueryKeys(lowerQuery, possibleMatches);
 
     availableDicts.filter(d => d.enabled).forEach(dict => {
         if (!dict.data || !Array.isArray(dict.data) || dict.data.length === 0) return;
@@ -2669,6 +2941,16 @@ function performSearch(query, exactOnly = false) {
             const w = item.word.toLowerCase().trim();
             return w === lowerQuery || possibleMatches.some(pm => w === pm);
         });
+        if (matches.length > 0) anyExact = true;
+
+        // සමාන කළ අක්ෂර වින්‍යාසය (නේම්සෝ → නෙම්සො, සංඝ → සඞ්ඝ, පඥා → පඤ්ඤා)
+        if (matches.length === 0 && !exactOnly && !hasInflRefs && fuzzyKeys.length) {
+            const words = new Set(fuzzyExactWords(dict, fuzzyKeys).slice(0, 12));
+            if (words.size) {
+                matches = dict.data.filter(item => item && words.has(item.word));
+                if (matches.length) usedFuzzyKey = true;
+            }
+        }
 
         if (matches.length === 0 && !exactOnly && !hasInflRefs) {
             matches = dict.data.filter(item => {
@@ -2704,6 +2986,19 @@ function performSearch(query, exactOnly = false) {
     if (hasInflRefs) {
         inflRefs.forEach(ref => resultsContainer.appendChild(buildInflectionRefCard(ref)));
         hasResults = true;
+    }
+
+    if (usedFuzzyKey) {
+        resultsContainer.insertBefore(buildFuzzyNote(query), resultsContainer.firstChild);
+    } else if (!exactOnly && !anyExact && !exactAnywhere && !hasInflRefs) {
+        // හරියටම ගැළපුමක් නැත — "ඔබ සෙව්වේ මෙයද?" ආසන්න වචන (අඩංගු / තේරුම් ප්‍රතිඵලවලට ඉහළින්)
+        let near = [];
+        try { near = fuzzyNearAllDicts(lowerQuery, 10); } catch (e) { console.warn('fuzzy:', e); }
+        if (near.length) {
+            if (!hasResults) resultsContainer.innerHTML = '';
+            resultsContainer.insertBefore(buildFuzzyDidYouMean(query, near, !hasResults), resultsContainer.firstChild);
+            hasResults = true;
+        }
     }
 
     if (!hasResults) {
