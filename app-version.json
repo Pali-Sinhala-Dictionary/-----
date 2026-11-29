@@ -18,11 +18,11 @@
     "notes": ""
   },
   "windows": {
-    "version": "1.0.3",
-    "url": "https://github.com/Pali-Sinhala-Dictionary/DPSD/releases/download/windows-v1.0.3/PSU-Setup.exe",
-    "page": "https://github.com/Pali-Sinhala-Dictionary/DPSD/releases/tag/windows-v1.0.3",
-    "size": 14728556,
-    "date": "2026-11-28",
-    "notes": ""
+    "version": "1.0.4",
+    "url": "https://github.com/Pali-Sinhala-Dictionary/DPSD/releases/download/windows-v1.0.4/PSED-Setup.exe",
+    "page": "https://github.com/Pali-Sinhala-Dictionary/DPSD/releases/tag/windows-v1.0.4",
+    "size": 14909103,
+    "date": "2026-11-29",
+    "notes": "අලුත් ඇප් එක install කළ පසු පැරණි ඇප් එක ඉතිරිව තිබේ නම් ඉවත් කරන්න"
   }
 }
