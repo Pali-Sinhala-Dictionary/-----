@@ -341,6 +341,262 @@ async function dataFingerprint(path) {
     }
 }
 
+// ================================================================
+// Android / Windows ඇප්: build එකේදී කලින්ම සකස් කළ දත්ත (www/data) — ක්ෂණික පූරණය
+// ----------------------------------------------------------------
+// android-app/scripts/build-app-data.mjs මඟින් zip ගොනු වලින් සාදයි. වෙබ් අඩවියට බලපෑමක් නැත
+// (එහි data/ ෆෝල්ඩරයක් නැති නිසා කලින් පරිදිම zip ගොනු භාවිත වේ).
+//   • ඇප් එක විවෘත වන විට: වචනය + කෙටි ව්‍යාකරණය + තේරුම පමණක් (JSON — CSV parse නැත)
+//   • පද බෙදීම / ව්‍යාකරණ / සංඥා නාම / නිරුක්ති: වචනයක් පෙන්වන විට අදාළ කොටස පමණක්
+//   • අකාරාදි පිළිවෙළ කලින්ම සකසා ඇති නිසා prefix සෙවුම binary search මඟින් (ms 1 ට අඩු)
+//   • වර නැගීම්: රූප ලැයිස්තුව පමණක් මුලින්; පේළි අවශ්‍ය කොටස පමණක්
+// ================================================================
+const IS_APP_BUILD = isNativeApp() || isDesktopApp();
+if (IS_APP_BUILD) document.documentElement.classList.add('app-build');
+let appDataManifestPromise = null;
+
+function getAppDataManifest() {
+    if (!IS_APP_BUILD) return Promise.resolve(null);
+    if (!appDataManifestPromise) {
+        appDataManifestPromise = fetch('data/manifest.json')
+            .then(r => (r.ok ? r.json() : null))
+            .then(m => (m && m.format === 1 ? m : null))
+            .catch(() => null);
+    }
+    return appDataManifestPromise;
+}
+
+function appDataFetch(path, kind) {
+    return fetch(path).then(r => {
+        if (!r.ok) throw new Error('HTTP ' + r.status + ' ' + path);
+        return kind === 'json' ? r.json() : r.text();
+    });
+}
+
+// core JSON → item objects (zip/CSV මඟින් ලැබෙන items වලට සමාන හැඩය)
+async function loadDictFromAppData(dict, info) {
+    const core = await appDataFetch(info.core, 'json');
+    const ci = {};
+    core.cols.forEach((c, i) => { ci[c] = i; });
+    const rows = core.rows;
+    const items = new Array(rows.length);
+    for (let i = 0; i < rows.length; i++) {
+        const r = rows[i];
+        items[i] = {
+            id: r[ci.id], word: r[ci.word], type: r[ci.type] || '', wordDivision: '',
+            meaning: r[ci.meaning] || '', properNoun: '', grammarDesc: '', etymology: '', _ai: i
+        };
+    }
+    return { items, app: { info, order: core.order, keys: null, shards: info.details ? new Array(info.detailShards).fill(null) : null } };
+}
+
+// --- වචන විස්තර කොටස් (pali-d-N.json) ---
+function appDetailShardOf(dict, item) {
+    const app = dict._app;
+    if (!app || !app.shards || !item || item._ai === undefined) return -1;
+    return Math.floor(item._ai / app.info.detailSize);
+}
+
+function loadAppDetailShard(dict, s) {
+    const app = dict._app;
+    const st = app.shards[s];
+    if (st === true) return Promise.resolve();
+    if (st) return st;                                  // දැනටමත් පූරණය වෙමින්
+    const p = appDataFetch(app.info.details.replace('{n}', s), 'json').then(part => {
+        if (dict._app !== app) return;
+        const base = s * app.info.detailSize;
+        const cols = app.info.detailCols;
+        for (let k = 0; k < part.length; k++) {
+            const it = dict.data[base + k];
+            if (!it) continue;
+            const r = part[k];
+            for (let c = 0; c < cols.length; c++) it[cols[c]] = r[c] || '';
+        }
+        app.shards[s] = true;
+    }).catch(err => {
+        if (dict._app === app) app.shards[s] = undefined;
+        throw err;
+    });
+    app.shards[s] = p;
+    return p;
+}
+
+// items පෙන්වීමට පෙර ඒවායේ විස්තර පූරණය කරයි. සියල්ල දැනටමත් ඇත්නම් null (සමමුහුර්තව පෙන්විය හැක)
+function ensureAppDetails(groups) {
+    const waits = [];
+    groups.forEach(({ dict, items }) => {
+        const app = dict._app;
+        if (!app || !app.shards) return;
+        const need = new Set();
+        items.forEach(it => {
+            const s = appDetailShardOf(dict, it);
+            if (s >= 0 && app.shards[s] !== true) need.add(s);
+        });
+        need.forEach(s => waits.push(loadAppDetailShard(dict, s)));
+    });
+    return waits.length ? Promise.all(waits) : null;
+}
+
+function appDetailsComplete(dict) {
+    const app = dict._app;
+    return !app || !app.shards || app.shards.every(x => x === true);
+}
+
+function loadAllAppDetails(dict) {
+    const app = dict._app;
+    if (!app || !app.shards) return Promise.resolve();
+    const all = [];
+    for (let s = 0; s < app.shards.length; s++) all.push(loadAppDetailShard(dict, s));
+    return Promise.all(all);
+}
+
+// --- අකාරාදි පිළිවෙළ: binary search ---
+function appSortedKeys(dict) {
+    const app = dict._app;
+    if (!app || !app.order || dict.data.length !== app.order.length) return null;
+    if (!app.keys) {
+        const d = dict.data;
+        app.keys = app.order.map(i => (d[i].word || '').toLowerCase());
+    }
+    return app.keys;
+}
+
+function appLowerBound(keys, q) {
+    let lo = 0, hi = keys.length;
+    while (lo < hi) {
+        const mid = (lo + hi) >>> 1;
+        if (keys[mid] < q) lo = mid + 1; else hi = mid;
+    }
+    return lo;
+}
+
+// q වලින් ආරම්භ වන වචනවල අංක (dict.data හි index) out එකට
+function appPrefixIndices(dict, q, out) {
+    const keys = appSortedKeys(dict);
+    if (!keys || !q) return false;
+    const order = dict._app.order;
+    for (let j = appLowerBound(keys, q); j < keys.length && keys[j].startsWith(q); j++) out.add(order[j]);
+    return true;
+}
+
+// හරියටම ගැළපෙන items (dict.data පිළිවෙළට). index නැත්නම් null
+function appExactItems(dict, queries) {
+    const keys = appSortedKeys(dict);
+    if (!keys) return null;
+    const order = dict._app.order;
+    const idx = new Set();
+    queries.forEach(q => {
+        if (!q) return;
+        for (let j = appLowerBound(keys, q); j < keys.length && keys[j] === q; j++) idx.add(order[j]);
+    });
+    return Array.from(idx).sort((a, b) => a - b).map(i => dict.data[i]);
+}
+
+// --- වර නැගීම් (ඇප්) ---
+const inflAppListeners = new Set();     // නව කොටසක් පූරණය වූ විට (සෙවුම / suggestions නැවත)
+let appInflMissCount = 0;               // කොටසක් තවම නැති නිසා ප්‍රතිඵල නොලැබුණු වාර ගණන
+
+async function loadAppInflections(info) {
+    const text = await appDataFetch(info.forms, 'text');
+    const forms = new Map();
+    let start = 0;
+    const len = text.length;
+    let lastYield = performance.now();
+    while (start < len) {
+        let end = text.indexOf('\n', start);
+        if (end === -1) end = len;
+        const tab = text.indexOf('\t', start);
+        if (tab > start && tab < end) forms.set(text.slice(start, tab), text.slice(tab + 1, end));
+        start = end + 1;
+        // කුඩා කොටස් වශයෙන් — ටයිප් කිරීම / scroll කිරීම අවහිර නොවීමට
+        if ((forms.size & 1023) === 0 && performance.now() - lastYield > 12) {
+            await new Promise(r => setTimeout(r, 0));
+            lastYield = performance.now();
+        }
+    }
+    return { app: true, info, forms, shards: new Array(info.shards).fill(null) };
+}
+
+function parseAppInflShard(text) {
+    const byHead = new Map(), byForm = new Map();
+    const lines = text.split('\n');
+    for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+        if (!line) continue;
+        const first = line.indexOf(','), last = line.lastIndexOf(',');
+        if (first <= 0 || last <= first) continue;
+        const head = line.slice(last + 1), form = line.slice(0, first);
+        let a = byHead.get(head); if (!a) byHead.set(head, a = []); a.push(line);
+        let b = byForm.get(form); if (!b) byForm.set(form, b = []); b.push(line);
+    }
+    return { byHead, byForm };
+}
+
+function loadAppInflShard(state, s) {
+    const st = state.shards[s];
+    if (st && st.byHead) return Promise.resolve(st);
+    if (st === 'failed') return Promise.reject(new Error('inflection shard ' + s + ' unavailable'));
+    if (st) return st;
+    const p = appDataFetch(state.info.byHead.replace('{n}', s), 'text').then(text => {
+        const parsed = parseAppInflShard(text);
+        state.shards[s] = parsed;
+        return parsed;
+    }).catch(err => {
+        state.shards[s] = 'failed';                     // නැවත නැවත උත්සාහ කර loop නොවීමට
+        throw err;
+    });
+    state.shards[s] = p;
+    return p;
+}
+
+// අවශ්‍ය කොටස තවම නැත්නම් පසුබිමින් පූරණය කර, අවසානයේ සවන්දෙන්නන්ට දන්වයි
+function requestAppInflShard(state, s) {
+    const st = state.shards[s];
+    if (st === 'failed' || (st && !st.byHead)) return;
+    loadAppInflShard(state, s).then(() => {
+        inflAppListeners.forEach(fn => { try { fn(); } catch (e) { console.warn(e); } });
+    }).catch(err => console.warn('inflections:', err));
+}
+
+function appInflFormRows(state, form) {
+    const key = stripZwj(form);
+    const hs = state.forms.get(key);
+    if (!hs) return [];
+    const heads = hs.split('|');
+    const n = state.info.shards;
+    let missing = false;
+    heads.forEach(h => {
+        const s = appDataShard(h, n);
+        if (!(state.shards[s] && state.shards[s].byHead)) { missing = true; requestAppInflShard(state, s); }
+    });
+    if (missing) { appInflMissCount++; return []; }
+    const out = [];
+    heads.forEach(h => {
+        const lines = state.shards[appDataShard(h, n)].byForm.get(key) || [];
+        for (let i = 0; i < lines.length; i++) {
+            const cols = lines[i].split(',');
+            if (cols.length < 6 || cols[cols.length - 1] !== h) continue;
+            out.push({
+                inflected: cols[0], pos: cols[1], category: cols[2],
+                subcase: cols[3], number: cols[4], headword: cols[cols.length - 1]
+            });
+        }
+    });
+    return out;
+}
+
+// වර නැගීම් වගුවට පෙර: මූල වචනයේ කොටස් පූරණය කරයි
+function prepareAppInflHeadword(state, headword) {
+    if (!state || !state.app) return Promise.resolve(state);
+    const shards = new Set(inflectionKeyCandidates(headword).map(c => appDataShard(c, state.info.shards)));
+    return Promise.all(Array.from(shards).map(s => loadAppInflShard(state, s).catch(() => null))).then(() => state);
+}
+
+function appInflHeadLines(state, key) {
+    const sh = state.shards[appDataShard(key, state.info.shards)];
+    return (sh && sh.byHead && sh.byHead.get(key)) || [];
+}
+
 function startDictLoad(dict) {
     // මෙම පූරණයේ ටෝකනය: ශබ්දකෝෂ ඉක්මනින් ටොගල් කළ විට පැරණි පූරණයක ප්‍රතිඵල
     // එකම array එකට දෙවරක් එකතු වීම (duplicate ප්‍රතිඵල) වළක්වයි.
@@ -421,6 +677,39 @@ function startDictLoad(dict) {
         if (handle === null) fallback();
     };
 
+    dict._app = null;
+
+    // Android / Windows ඇප්: කලින්ම සකස් කළ දත්ත (www/data). නැත්නම් කලින් පරිදිම zip.
+    if (IS_APP_BUILD) {
+        getAppDataManifest().then(m => {
+            if (!isCurrent()) return;
+            const info = m && m.dicts && m.dicts[dict.id];
+            if (!info) { startLegacyLoad(); return; }
+            return loadDictFromAppData(dict, info).then(({ items, app }) => {
+                if (!isCurrent()) return;
+                dict.data = items;
+                dict._app = app;
+                fromCache = true;                       // IndexedDB වෙත නැවත ලිවීම අවශ්‍ය නැත
+                if (items.length) dictLoadState.anyDataYet = true;
+                finishOne();
+                // පරණ ඇප් අනුවාදයේ IndexedDB cache එකේ ඉඩ නිදහස් කරයි (එක් වරක් පමණි)
+                try {
+                    const flag = 'appDataCleared-' + dict.id;
+                    if (!localStorage.getItem(flag)) { DictCache.clear(dict.id); localStorage.setItem(flag, '1'); }
+                } catch (e) { /* ignore */ }
+            });
+        }).catch(err => {
+            if (!isCurrent()) return;
+            console.warn('App data failed, using zip files:', err);
+            dict.data = [];
+            dict._app = null;
+            startLegacyLoad();
+        });
+        return;
+    }
+    startLegacyLoad();
+
+    function startLegacyLoad() {
     // 1) parse කළ දත්ත IndexedDB හි තිබේ නම් එය කෙලින්ම භාවිත කරන්න (ක්ෂණික)
     // 2) නැතිනම් / අසාර්ථක නම් කලින් පරිදිම zip බාගෙන parse කරන්න
     dataFingerprint(dict.path).then(fp => {
@@ -442,6 +731,7 @@ function startDictLoad(dict) {
         DictCache.clear(dict.id);
         loadFromNetwork();
     });
+    }
 }
 
 function updateDictLoadUI() {
@@ -547,6 +837,14 @@ function onAllDictsLoaded() {
     const warmUpInflections = () => {
         getInflectionIndex().catch(() => {});
         try { warmFuzzyIndexes(); } catch (e) { console.warn('fuzzy index:', e); }
+        // පළමු අකුර ටයිප් කරන විට ප්‍රමාදයක් නොවීමට — එක් වරක් සාදන index පසුබිමින්
+        setTimeout(() => {
+            try {
+                availableDicts.forEach(d => { if (d.enabled && Array.isArray(d.data) && d.data.length) appSortedKeys(d); });
+                const pali = availableDicts.find(d => d.id === 'pali' && d.enabled);
+                if (pali && pali.data && pali.data.length) getPaliHeadwordSet(pali);
+            } catch (e) { console.warn('warm-up:', e); }
+        }, 300);
     };
     if ('requestIdleCallback' in window) {
         requestIdleCallback(warmUpInflections);
@@ -856,6 +1154,10 @@ class IncrementalCSVParser {
     }
 }
 
+// @@app-data-shared-begin
+// ⚠ මෙම කොටස (begin–end අතර) Android / Windows ඇප් build එකේදී
+//   android-app/scripts/build-app-data.mjs මඟින්ද කියවා භාවිත කරයි — එකම parse නීති
+//   දෙතැනම යෙදීමට. මෙහි browser-පමණක් කේත (document, window…) නොලියන්න.
 // --- Real CSV tokenizer (RFC4180-style) ---
 function tokenizeCSV(text) {
     const rows = [];
@@ -972,6 +1274,18 @@ function parseCSV(text) {
     }
     return result;
 }
+
+// ඇප් දත්ත කොටස (shard) අංකය: key එකේ FNV-1a hash % n
+// (build-app-data.mjs හිද මෙම ශ්‍රිතයම භාවිත වන නිසා දෙතැනම එකම අංකය ලැබේ)
+function appDataShard(key, n) {
+    let h = 0x811c9dc5;
+    for (let i = 0; i < key.length; i++) {
+        h ^= key.charCodeAt(i);
+        h = Math.imul(h, 16777619) >>> 0;
+    }
+    return h % n;
+}
+// @@app-data-shared-end
 
 // ================================================================
 // Singlish -> Sinhala Transliteration Engine
@@ -1201,11 +1515,14 @@ function lazyInflectionLookup(state, headword) {
     const seen = new Set();
     const cands = inflectionKeyCandidates(headword);
     for (let i = 0; i < cands.length; i++) {
-        const ranges = state.index.get(cands[i]);
+        // ඇප්: කොටසේ පේළි (prepareAppInflHeadword මඟින් කලින්ම පූරණය කර ඇත)
+        const lines = state.app ? appInflHeadLines(state, cands[i]) : null;
+        const ranges = state.app ? lines : state.index.get(cands[i]);
         if (!ranges) continue;
         for (let j = 0; j < ranges.length; j++) {
-            const [s, e] = ranges[j];
-            const line = state.text.slice(s, e);
+            let line;
+            if (state.app) line = lines[j];
+            else { const [s, e] = ranges[j]; line = state.text.slice(s, e); }
             const cols = line.split(',');
             const key = cols.slice(0, 5).join(',');
             if (seen.has(key)) continue;
@@ -1224,7 +1541,30 @@ let inflectionState = null;   // index පූරණය වූ පසු { text, 
 function getInflectionIndex() {
     if (inflectionIndexPromise) return inflectionIndexPromise;
 
-    inflectionIndexPromise = new Promise((resolve, reject) => {
+    // Android / Windows ඇප්: රූප ලැයිස්තුව පමණක් (පේළි අවශ්‍ය විට කොටස් වශයෙන්)
+    if (IS_APP_BUILD) {
+        inflectionIndexPromise = getAppDataManifest().then(m => {
+            if (!m || !m.infl) return loadLegacyInflectionIndex();
+            return loadAppInflections(m.infl).then(state => {
+                inflLoadPct = 100;
+                inflProgressListeners.forEach(fn => fn(inflLoadPct));
+                inflectionState = state;
+                refreshSuggestionsIfTyping();
+                return state;
+            });
+        }).catch(err => {
+            console.error('inflections load failed:', err);
+            inflectionIndexPromise = null;
+            throw err;
+        });
+        return inflectionIndexPromise;
+    }
+    inflectionIndexPromise = loadLegacyInflectionIndex();
+    return inflectionIndexPromise;
+}
+
+function loadLegacyInflectionIndex() {
+    return new Promise((resolve, reject) => {
         const xhr = new XMLHttpRequest();
         xhr.open('GET', INFLECTION_DATA_PATH, true);
         xhr.responseType = 'arraybuffer';
@@ -1262,8 +1602,6 @@ function getInflectionIndex() {
         inflectionIndexPromise = null;
         throw err;
     });
-
-    return inflectionIndexPromise;
 }
 
 const INFL_CASE_ORDER = ['nom', 'acc', 'instr', 'dat', 'abl', 'gen', 'loc', 'voc'];
@@ -1297,6 +1635,7 @@ function joinSi(list) {
 
 // inflections.csv හි පේළි -> object (headword = අවසාන තීරුව)
 function lazyInflectionFormLookup(state, form) {
+    if (state.app) return appInflFormRows(state, form);
     const entry = state.formIndex.get(stripZwj(form));
     if (entry === undefined) return [];
     const starts = (typeof entry === 'number') ? [entry] : entry;
@@ -1654,6 +1993,8 @@ resultsContainer.addEventListener('click', function (e) {
         show(res, rect);
         shownKey = key;
     }
+
+    inflAppListeners.add(() => scheduleCheck(0));      // ඇප්: වර නැගීම් කොටසක් ලැබුණු විට නැවත පරීක්ෂා කරයි
 
     function scheduleCheck(ms) {
         clearTimeout(timer);
@@ -2158,6 +2499,7 @@ window.toggleInflection = function (id, headword) {
     onProg(inflLoadPct);
     inflProgressListeners.add(onProg);
     getInflectionIndex()
+        .then(state => prepareAppInflHeadword(state, headword))
         .finally(() => inflProgressListeners.delete(onProg))
         .then(state => {
             const rows = lazyInflectionLookup(state, headword);
@@ -2446,6 +2788,23 @@ function updateSuggestions() {
         const headMatches = new Set();        // පාලි / සිංහල වචන (Singlish හරහා ද)
         const englishMatches = new Map();     // ඉංග්‍රීසි වචන -> තේරුමේ දිග (නිතර යෙදෙන වචන හඳුනාගැනීමට)
         availableDicts.filter(d => d.enabled).forEach(dict => {
+            // ඇප්: අකාරාදි index එකෙන් ගැළපෙන වචන පමණක් (සියලු වචන පරීක්ෂා නොකර) — ප්‍රතිඵල සමානයි
+            const direct = new Set();
+            if (dict.data && Array.isArray(dict.data) && appPrefixIndices(dict, rawQuery, direct)) {
+                const viaSinglish = new Set();
+                possibleMatches.forEach(pm => appPrefixIndices(dict, pm, viaSinglish));
+                const idx = Array.from(new Set([...direct, ...viaSinglish])).sort((a, b) => a - b);
+                idx.forEach(i => {
+                    const item = dict.data[i];
+                    if (direct.has(i) && latinQuery) {
+                        const len = (item.meaning || '').length;
+                        if (len > (englishMatches.get(item.word) || -1)) englishMatches.set(item.word, len);
+                    } else {
+                        headMatches.add(item.word);
+                    }
+                });
+                return;
+            }
             if (dict.data && Array.isArray(dict.data)) {
                 dict.data.forEach(item => {
                     if (!item || !item.word) return;
@@ -2891,6 +3250,27 @@ resultsContainer.addEventListener('click', function (e) {
 // --- Search Logic ---
 let searchToken = 0;
 
+// නැවත සෙවීම: විවෘතව තිබූ වර නැගීම් පැනල සහ scroll ස්ථානය රැකගනී
+function rerunSearchKeepingState(query, exactOnly) {
+    const openIds = Array.from(document.querySelectorAll('.inflection-panel.open'))
+        .map(el => el.id.replace(/^inflection-/, ''));
+    const y = window.scrollY;
+    performSearch(query, exactOnly);
+    openIds.forEach(id => {
+        const btn = document.querySelector(`.wc-infl-btn[data-infl-id="${CSS.escape(id)}"]`);
+        if (btn) btn.click();
+    });
+    window.scrollTo(0, y);
+}
+
+// ඇප්: වර නැගීම් කොටසක් ලැබුණු විට — ඒ සඳහා බලා සිටි සෙවුම සහ suggestions නැවත
+inflAppListeners.add(() => {
+    if (lastSearch && lastSearch.inflPending && lastSearch.token === searchToken) {
+        rerunSearchKeepingState(lastSearch.query, lastSearch.exactOnly);
+    }
+    refreshSuggestionsIfTyping();
+});
+
 function performSearch(query, exactOnly = false) {
     if (!query) return;
     lastSearch = { query, exactOnly };
@@ -2903,44 +3283,44 @@ function performSearch(query, exactOnly = false) {
         getInflectionIndex()
             .then(() => {
                 if (myToken !== searchToken || !inflectionState) return;
-                // නැවත සෙවීමේදී විවෘතව තිබූ වර නැගීම් පැනල නැවත විවෘත කරයි
-                const openIds = Array.from(document.querySelectorAll('.inflection-panel.open'))
-                    .map(el => el.id.replace(/^inflection-/, ''));
-                const y = window.scrollY;
-                performSearch(query, exactOnly);
-                openIds.forEach(id => {
-                    const btn = document.querySelector(`.wc-infl-btn[data-infl-id="${CSS.escape(id)}"]`);
-                    if (btn) btn.click();
-                });
-                window.scrollTo(0, y);
+                rerunSearchKeepingState(query, exactOnly);
             })
             .catch(() => {});
     }
 
     // ටයිප් කළ වචනය වර නැගුණු රූපයක් නම් එහි මූල වචන (cross-reference)
+    const missBefore = appInflMissCount;
     const inflRefs = findInflectionRefs(lowerQuery, possibleMatches);
+    // ඇප්: අවශ්‍ය වර නැගීම් කොටස තවම පූරණය වෙමින් — ලැබුණු පසු නැවත සොයයි
+    lastSearch.inflPending = appInflMissCount !== missBefore;
+    lastSearch.token = myToken;
     const hasInflRefs = inflRefs.length > 0;
 
-    resultsContainer.innerHTML = "";
     let hasResults = false;
+    const found = [];              // [{ dict, items }] — පෙන්වීමට ඇති ප්‍රතිඵල
     let anyExact = false;          // කිසියම් ශබ්දකෝෂයක හරියටම ගැළපුමක් ලැබුණාද
     let usedFuzzyKey = false;      // සමාන කළ (ආසන්න) අක්ෂර වින්‍යාසයෙන් ලැබුණාද
     // වෙනත් ශබ්දකෝෂයක හරියටම ඇත්නම් සමාන කළ ගැළපුම් මඟ හරියි
-    const exactAnywhere = availableDicts.some(d => d.enabled && Array.isArray(d.data) && d.data.some(item => {
-        if (!item || !item.word) return false;
-        const w = item.word.toLowerCase().trim();
-        return w === lowerQuery || possibleMatches.some(pm => w === pm);
-    }));
+    const exactOf = (d) => {
+        const fast = appExactItems(d, [lowerQuery].concat(possibleMatches));
+        if (fast) return fast;
+        return d.data.filter(item => {
+            if (!item || !item.word) return false;
+            const w = item.word.toLowerCase().trim();
+            return w === lowerQuery || possibleMatches.some(pm => w === pm);
+        });
+    };
+    const exactByDict = new Map();
+    availableDicts.forEach(d => {
+        if (d.enabled && Array.isArray(d.data) && d.data.length) exactByDict.set(d, exactOf(d));
+    });
+    const exactAnywhere = Array.from(exactByDict.values()).some(m => m.length > 0);
     const fuzzyKeys = (exactOnly || exactAnywhere) ? [] : fuzzyQueryKeys(lowerQuery, possibleMatches);
 
     availableDicts.filter(d => d.enabled).forEach(dict => {
         if (!dict.data || !Array.isArray(dict.data) || dict.data.length === 0) return;
 
-        let matches = dict.data.filter(item => {
-            if (!item || !item.word) return false;
-            const w = item.word.toLowerCase().trim();
-            return w === lowerQuery || possibleMatches.some(pm => w === pm);
-        });
+        let matches = exactByDict.get(dict) || [];
         if (matches.length > 0) anyExact = true;
 
         // සමාන කළ අක්ෂර වින්‍යාසය (නේම්සෝ → නෙම්සො, සංඝ → සඞ්ඝ, පඥා → පඤ්ඤා)
@@ -2970,17 +3350,31 @@ function performSearch(query, exactOnly = false) {
 
         if (matches.length > 0) {
             hasResults = true;
-            const groupedByWord = {};
-            matches.forEach(item => {
-                if (!groupedByWord[item.word]) groupedByWord[item.word] = [];
-                groupedByWord[item.word].push(item);
-            });
-
-            Object.keys(groupedByWord).forEach((mainWord, cardIdx) => {
-                const card = buildWordCard(dict, mainWord, groupedByWord[mainWord], cardIdx);
-                resultsContainer.appendChild(card);
-            });
+            found.push({ dict, items: matches });
         }
+    });
+
+    // ඇප්: පෙන්වන වචනවල විස්තර (පද බෙදීම, ව්‍යාකරණ…) තවම නැත්නම් පූරණය කර පසුව පෙන්වයි
+    const wait = ensureAppDetails(found);
+    if (wait) {
+        wait.then(() => { if (myToken === searchToken) renderResults(); },
+                  err => { console.warn('details:', err); if (myToken === searchToken) renderResults(); });
+    } else {
+        renderResults();
+    }
+
+    function renderResults() {
+    resultsContainer.innerHTML = "";
+    found.forEach(({ dict, items }) => {
+        const groupedByWord = {};
+        items.forEach(item => {
+            if (!groupedByWord[item.word]) groupedByWord[item.word] = [];
+            groupedByWord[item.word].push(item);
+        });
+        Object.keys(groupedByWord).forEach((mainWord, cardIdx) => {
+            const card = buildWordCard(dict, mainWord, groupedByWord[mainWord], cardIdx);
+            resultsContainer.appendChild(card);
+        });
     });
 
     if (hasInflRefs) {
@@ -3003,6 +3397,7 @@ function performSearch(query, exactOnly = false) {
 
     if (!hasResults) {
         resultsContainer.innerHTML = '<div class="no-results">ගැලපෙන වචන කිසිවක් හමු නොවීය.</div>';
+    }
     }
 }
 
@@ -3622,7 +4017,20 @@ function updateDictStats() {
         });
     };
     const pali = availableDicts.find(d => d.id === 'pali');
-    if (pali && pali._loaded && pali.data && pali.data.length) fill('#dictStatsCard', computeDictStats(pali.data), '');
+    if (pali && pali._loaded && pali.data && pali.data.length) {
+        if (appDetailsComplete(pali)) {
+            fill('#dictStatsCard', computeDictStats(pali.data), '');
+        } else {
+            // ඇප්: සංඛ්‍යාලේඛන සඳහා සියලු විස්තර අවශ්‍යයි — තොරතුරු පිටුව විවෘත කළ විට පමණක් පූරණය කරයි
+            const infoTab = document.getElementById('tab-info');
+            if (infoTab && infoTab.classList.contains('active') && !pali._statsLoading) {
+                pali._statsLoading = true;
+                loadAllAppDetails(pali)
+                    .then(() => { pali._statsLoading = false; updateDictStats(); })
+                    .catch(err => { pali._statsLoading = false; console.warn('stats:', err); });
+            }
+        }
+    }
     const sien = availableDicts.find(d => d.id === 'sien');
     if (sien && sien._loaded && sien.data && sien.data.length) fill('#sienStatsCard', computeSienStats(sien.data), 'sien-');
 }

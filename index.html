@@ -31,6 +31,13 @@
     </script>
 
     <link rel="preload" href="AbhayaLibre-Regular.ttf" as="font" type="font/ttf" crossorigin>
+    <script>
+        // Android / Windows ඇප් එක ඇතුළේ පමණක් — සැහැල්ලු CSS (styles.css හි html.app-build)
+        try {
+            var C = window.Capacitor, T = window.__TAURI__;
+            if ((C && C.isNativePlatform && C.isNativePlatform()) || (T && T.core)) document.documentElement.classList.add('app-build');
+        } catch (e) {}
+    </script>
     <link rel="stylesheet" href="styles.css">
 
     <style>

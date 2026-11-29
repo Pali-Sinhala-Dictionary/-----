@@ -4167,3 +4167,40 @@ body.dark-theme .sel-lookup-close:hover {
 .fuzzy-chip:focus-visible {
     background: var(--nav-active-bg);
 }
+
+
+/* =========================================================
+   Android / Windows ඇප් — සුමට scroll කිරීම සඳහා සැහැල්ලු ඇඳීම
+   ---------------------------------------------------------
+   (index.html / script.js මඟින් ඇප් එක ඇතුළේ පමණක් <html> ට app-build class එක
+   එක් කරයි — වෙබ් අඩවියට කිසිදු බලපෑමක් නැත.)
+   • backdrop-filter (blur): ප්‍රධාන කොටුව සහ වචන කාඩ්පත් පිටුපස ඇත්තේ සුමට වර්ණ ග්‍රේඩියන්ට්
+     සහ අතිශය මද ඉරි පමණක් නිසා පෙනුමේ වෙනසක් නැති තරම්ය; නමුත් Android WebView හි scroll
+     කරන සෑම frame එකකම නැවත ගණනය වන බැවින් ඒවායින් ඉවත් කරයි.
+   • අඳුරු තේමාවේ background-attachment: fixed — scroll කරන සෑම frame එකකම මුළු තිරයම
+     නැවත ඇඳීමට සිදුවේ. ඒ වෙනුවට එම පසුබිමම fixed ස්ථරයක (GPU) තබයි — පෙනුම සමානයි.
+   ========================================================= */
+html.app-build *:not(.bottom-nav):not(.suggestions-box):not(.zoom-panel),
+html.app-build *::before,
+html.app-build *::after {
+    -webkit-backdrop-filter: none !important;
+            backdrop-filter: none !important;
+}
+/* පහළ මෙනුව, suggestions කොටුව, විශාලන කොටුව — අන්තර්ගතය මතින් පාවෙන කුඩා කොටස් නිසා
+   blur එක තබයි (පිටුපස අකුරු නොපෙනීමට; කුඩා ප්‍රදේශයක් නිසා බරක් නැති තරම්) */
+html.app-build body.dark-theme {
+    background: #090a10;
+}
+html.app-build body.dark-theme::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background:
+        radial-gradient(circle at 8% 8%, rgba(179, 136, 255, 0.15), transparent 35%),
+        radial-gradient(circle at 92% 18%, rgba(0, 229, 255, 0.12), transparent 35%),
+        radial-gradient(circle at 50% 100%, rgba(0, 230, 118, 0.06), transparent 35%),
+        linear-gradient(135deg, #090a10, #101426 50%, #1a0f29);
+    transform: translateZ(0);
+}
