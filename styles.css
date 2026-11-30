@@ -3703,6 +3703,36 @@ body.app-update-open { overflow: hidden; }
     opacity: 0.75;
 }
 
+.download-link-btn[hidden] { display: none; }
+
+/* macOS ස්ථාපන උපදෙස් (බාගත කිරීමේ පිටුව) */
+.install-steps {
+    margin-top: 12px;
+    font-size: 13.5px;
+    line-height: 1.65;
+}
+.install-steps summary {
+    cursor: pointer;
+    font-weight: bold;
+    color: #8B0000;
+    padding: 4px 0;
+}
+body.dark-theme .install-steps summary { color: #c9a7ff; }
+.install-steps ol { margin: 8px 0 8px; padding-left: 22px; }
+.install-steps li { margin-bottom: 6px; }
+.install-steps p { margin: 8px 0 0; }
+.install-steps code {
+    display: inline-block;
+    margin-top: 4px;
+    padding: 3px 8px;
+    border-radius: 6px;
+    background: rgba(0,0,0,0.07);
+    font-family: ui-monospace, Menlo, Consolas, monospace;
+    font-size: 12.5px;
+    user-select: all;
+}
+body.dark-theme .install-steps code { background: rgba(255,255,255,0.08); }
+
 .dict-stats-grid {
     display: grid;
     grid-template-columns: repeat(2, 1fr);

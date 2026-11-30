@@ -26,15 +26,26 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis", "msi"],
+    "targets": [
+      "nsis",
+      "msi"
+    ],
     "publisher": "Pali-Sinhala Explanatory Dictionary",
     "copyright": "Pali-Sinhala Explanatory Dictionary (PSED) — pali-sinhala-dictionary.github.io/DPSD",
     "category": "Education",
     "shortDescription": "Pali-Sinhala Explanatory Dictionary (PSED) — අර්ථ විවරණ සහිත පාලි සිංහල ශබ්දකෝෂය",
     "longDescription": "Pali-Sinhala Explanatory Dictionary (PSED): offline Pali-Sinhala and Sinhala-English dictionary with inflection tables.",
-    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.ico"],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.ico",
+      "icons/icon.icns"
+    ],
     "windows": {
-      "webviewInstallMode": { "type": "embedBootstrapper" },
+      "webviewInstallMode": {
+        "type": "embedBootstrapper"
+      },
       "nsis": {
         "installMode": "both",
         "displayLanguageSelector": false
@@ -42,6 +53,10 @@
       "wix": {
         "language": "en-US"
       }
+    },
+    "macOS": {
+      "minimumSystemVersion": "10.15",
+      "signingIdentity": "-"
     }
   }
 }

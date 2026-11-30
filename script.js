@@ -3788,9 +3788,9 @@ if ('serviceWorker' in navigator && !isNativeApp() && !isDesktopApp()) {
 let swRefreshing = false;
 
 // ================================================================
-// ඇප් යාවත්කාලීන දැනුම්දීම — Android (Capacitor) / Windows (Tauri) ඇප් එකේ පමණි
+// ඇප් යාවත්කාලීන දැනුම්දීම — Android (Capacitor) / Windows සහ macOS (Tauri) ඇප් එකේ පමණි
 // ----------------------------------------------------------------
-// • ඇප් එක ඇතුළේ ඇති app-build.json  → ස්ථාපිත අනුවාදය (build වන විට workflow මගින් ලියයි)
+// • ඇප් එක ඇතුළේ ඇති app-build.json  → ස්ථාපිත අනුවාදය සහ platform (windows / mac) (build වන විට workflow මගින් ලියයි)
 // • repo එකේ app-version.json         → නවතම අනුවාදය (release එකක් publish කළ විට workflow මගින් යාවත්කාලීන වේ)
 // online විටදී ඇප් එක විවෘත කළ විට නවතම අනුවාදය වැඩි නම් දැනුම්දීම පෙන්වයි. වෙබ් අඩවියට (PWA) බලපෑමක් නැත.
 // • Android: GitHub APK තොරතුරු app-version.json හි "android_apk" කොටසේ. "android" කොටස 1.0.4 හි ස්ථිරව නවතා ඇත —
@@ -3833,13 +3833,16 @@ function formatUpdateDate(iso) {
 
 function showAppUpdateDialog(platform, info, installed) {
     if (document.getElementById('appUpdateOverlay')) return;
-    const isWin = platform === 'windows';
-    const newVer = isWin ? info.version : info.versionName;
-    const meta = ['v' + escapeHtml(newVer || ''), formatUpdateSize(info.size), isWin ? 'Windows' : 'Android']
+    const isWin = platform === 'windows', isMac = platform === 'mac';
+    const newVer = (isWin || isMac) ? info.version : info.versionName;
+    const meta = ['v' + escapeHtml(newVer || ''), formatUpdateSize(info.size), isWin ? 'Windows' : (isMac ? 'macOS' : 'Android')]
         .filter(Boolean).join(' · ');
     const date = formatUpdateDate(info.date);
     const notes = String(info.notes || '').trim();
-    const howTo = isWin
+    const howTo = isMac
+        ? 'යාවත්කාලීන කරන්න එබූ විට .dmg ගොනුව බාගත වේ. මෙම ඇප් එක වසා (⌘Q), බාගත වූ ගොනුව විවෘත කර PSED අයිකනය Applications ෆෝල්ඩරයට ඇදගෙන ගොස් Replace ඔබන්න. ' +
+          'ඉන්පසු ඇප් එක විවෘත නොවේ නම් System Settings → Privacy & Security හි Open Anyway ඔබන්න.'
+        : isWin
         ? 'යාවත්කාලීන කරන්න එබූ විට Setup ගොනුව බාගත වේ. බාගත වූ පසු එය විවෘත කර ස්ථාපනය කරන්න — පවතින ඇප් එක ඉවත් කිරීම අවශ්‍ය නැත.'
         : 'යාවත්කාලීන කරන්න එබූ විට APK ගොනුව බාගත වේ. බාගත වූ පසු එය විවෘත කර ස්ථාපනය කරන්න — පවතින ඇප් එක ඉවත් කිරීම අවශ්‍ය නැත.';
 
@@ -3920,7 +3923,7 @@ function androidInstaller() {
 }
 
 function checkForAppUpdate() {
-    const platform = isNativeApp() ? 'android' : (isDesktopApp() ? 'windows' : null);
+    const platform = isNativeApp() ? 'android' : (isDesktopApp() ? 'desktop' : null);
     if (!platform || navigator.onLine === false) return;
     if (platform === 'android') {
         androidInstaller().then(src => { if (src !== 'com.android.vending') checkForGithubUpdate(platform); });
@@ -3933,6 +3936,8 @@ function checkForGithubUpdate(platform) {
     fetchJsonWithTimeout('app-build.json', 4000)
         .then(local => fetchJsonWithTimeout(APP_VERSION_URL + '?t=' + Date.now(), 8000).then(remote => [local, remote]))
         .then(([local, remote]) => {
+            // desktop: app-build.json හි platform (windows / mac). පරණ Windows build වල එය 'windows'.
+            if (platform === 'desktop') platform = local && local.platform === 'mac' ? 'mac' : 'windows';
             const info = remote && remote[platform === 'android' ? 'android_apk' : platform];
             if (!info || !info.url) return;
             let newer, installed;
@@ -4036,13 +4041,14 @@ function updateDictStats() {
 }
 
 // ================================================================
-// බාගත කිරීමේ සබැඳි — app-version.json (නවතම release) අනුව Android / Windows බොත්තම් යාවත්කාලීන කරයි.
+// බාගත කිරීමේ සබැඳි — app-version.json (නවතම release) අනුව Android / Windows / macOS බොත්තම් යාවත්කාලීන කරයි.
 // ජාල දෝෂයක් වුවත් HTML හි ඇති පෙරනිමි සබැඳි ක්‍රියාත්මක වේ.
 // ================================================================
 function initDownloadLinks() {
     const apkBtn = document.getElementById('apkDownloadBtn');
     const exeBtn = document.getElementById('exeDownloadBtn');
-    [apkBtn, exeBtn].forEach(btn => {
+    const macBtn = document.getElementById('macDownloadBtn');
+    [apkBtn, exeBtn, macBtn].forEach(btn => {
         if (!btn) return;
         btn.addEventListener('click', (e) => {
             if (isNativeApp() || isDesktopApp()) { e.preventDefault(); openExternalUrl(btn.href); }
@@ -4063,6 +4069,13 @@ function initDownloadLinks() {
         if (w && w.url && exeBtn) {
             exeBtn.href = w.url;
             setMeta('exeMeta', ['Windows ' + (w.version || ''), formatUpdateSize(w.size), formatUpdateDate(w.date)]);
+        }
+        // macOS: release එකක් publish වූ පසු පමණක් බොත්තම පෙන්වයි (ඊට පෙර "ළඟදීම")
+        const m = remote && remote.mac;
+        if (m && m.url && macBtn) {
+            macBtn.href = m.url;
+            macBtn.hidden = false;
+            setMeta('macMeta', ['macOS ' + (m.version || ''), formatUpdateSize(m.size), formatUpdateDate(m.date)]);
         }
     }).catch(err => console.warn('Download links: using defaults:', err && err.message ? err.message : err));
 }

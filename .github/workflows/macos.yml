@@ -1,0 +1,168 @@
+# =====================================================================
+#  Pali-Sinhala Explanatory Dictionary (PSED) — offline macOS app (Tauri) build
+#  අවශ්‍ය විට පමණක්:  GitHub → Actions → "macOS build" → Run workflow → Run workflow
+#  • version හිස්ව තැබුවොත් ස්වයංක්‍රීයව: පළමු වරට 1.0.0, ඉන්පසු app-version.json හි mac අනුවාදය + 1
+#  • notes: "අලුත් දේ" — ඇප් එකේ යාවත්කාලීන දැනුම්දීමේ පෙන්වයි (නව පේළියකට \n)
+#  ප්‍රතිඵලය: GitHub Releases (mac-vX.Y.Z) → PSED.dmg  (Intel + Apple Silicon දෙකටම එකම ගොනුව, macOS 10.15+)
+#  release එකෙන් පසු app-version.json යාවත්කාලීන වේ → පරණ Mac ඇප් විවෘත කරන විට යාවත්කාලීන දැනුම්දීම පෙනේ.
+#  ⚠ Apple Developer ගිණුමක් නැති නිසා ඇප් එක ad-hoc sign පමණි (notarize කර නැත):
+#    පළමු වරට විවෘත කිරීමට System Settings → Privacy & Security → Open Anyway අවශ්‍යයි.
+# =====================================================================
+name: macOS build
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version — හිස්ව තබන්න (ස්වයංක්‍රීයව: පළමු වරට 1.0.0, ඉන්පසු අවසාන අගය + 1)'
+        required: false
+        default: ''
+      notes:
+        description: 'අලුත් දේ (ඇප් එකේ යාවත්කාලීන දැනුම්දීමේ පෙන්වයි; නව පේළියකට \n). හිස්ව තැබිය හැක'
+        required: false
+        default: ''
+
+permissions:
+  contents: write   # release, app-version.json (main), build log (ci-logs-mac)
+
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-latest
+    env:
+      SRC: ${{ github.workspace }}/bc
+      APP_PLATFORM: mac
+    steps:
+      - id: co
+        run: |
+          git init -q "$SRC" && cd "$SRC"
+          git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          git fetch -q --depth 1 origin "$GITHUB_SHA" && git checkout -q FETCH_HEAD
+          git log --oneline -1
+
+      - id: node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - id: rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+
+      - id: cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ${{ github.workspace }}/bc/desktop-app/src-tauri
+
+      - id: npm
+        name: Install Tauri CLI
+        working-directory: ${{ github.workspace }}/bc/desktop-app
+        run: npm install --no-audit --no-fund 2>&1 | tee -a ../build.log
+
+      # අනුවාදය: අතින් දුන්නේ නැත්නම් app-version.json හි mac අනුවාදය + 1 (පළමු වරට 1.0.0)
+      - id: ver
+        name: Version
+        working-directory: ${{ github.workspace }}/bc
+        env:
+          IN_VERSION: ${{ inputs.version }}
+        run: |
+          if [ -n "$IN_VERSION" ]; then V="$IN_VERSION"; else
+            V=$(node -e "
+              const fs=require('fs'); let d={}; try{d=JSON.parse(fs.readFileSync('app-version.json','utf8'))}catch(e){}
+              const v=d.mac&&d.mac.version; if(!v){console.log('1.0.0');process.exit(0)}
+              const p=String(v).split('.'); p[p.length-1]=String((parseInt(p[p.length-1],10)||0)+1); console.log(p.join('.'))")
+          fi
+          echo "APP_VERSION=$V" >> "$GITHUB_ENV"; echo "APP_VERSION=$V"
+
+      - id: www
+        name: Copy web files into the app + set version
+        working-directory: ${{ github.workspace }}/bc/desktop-app
+        run: |
+          npm run prepare-www 2>&1 | tee -a ../build.log
+          npm run set-version 2>&1 | tee -a ../build.log
+
+      - id: tauri
+        name: Build .dmg (Intel + Apple Silicon)
+        working-directory: ${{ github.workspace }}/bc/desktop-app
+        run: |
+          set -o pipefail
+          npx tauri build --target universal-apple-darwin --bundles dmg 2>&1 | tee -a ../build.log
+          mkdir -p "$RUNNER_TEMP/rel"
+          cp src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg "$RUNNER_TEMP/rel/PSED.dmg"
+          ls -la "$RUNNER_TEMP/rel"
+
+      - id: art
+        uses: actions/upload-artifact@v4
+        with:
+          name: dpsd-mac-v${{ env.APP_VERSION }}
+          path: ${{ runner.temp }}/rel/PSED.dmg
+          if-no-files-found: error
+
+      # GitHub Releases: .dmg (සෘජු බාගත කිරීම). Android release එක "Latest" ලෙස තබා ගැනීමට මෙය Latest නොකරයි.
+      - name: Publish GitHub Release
+        if: github.event_name == 'workflow_dispatch'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: mac-v${{ env.APP_VERSION }}
+          target_commitish: ${{ github.sha }}
+          name: PSED macOS ${{ env.APP_VERSION }}
+          body: |
+            Pali-Sinhala Explanatory Dictionary (PSED) — macOS ${{ env.APP_VERSION }} (offline)
+            • PSED.dmg — Intel සහ Apple Silicon (M1/M2/M3/M4) Mac දෙකටම. macOS 10.15 හෝ ඊට නව.
+
+            ස්ථාපනය:
+            1. PSED.dmg විවෘත කර PSED අයිකනය Applications ෆෝල්ඩරයට ඇදගෙන යන්න.
+            2. Applications හි PSED විවෘත කරන්න. "Apple could not verify…" පෙන්වුවහොත් Done ඔබන්න.
+            3. System Settings → Privacy & Security → පහළට scroll කර PSED අසල Open Anyway ඔබන්න (මුරපදය ඇතුළත් කර නැවත Open Anyway).
+               macOS 14 (Sonoma) හෝ ඊට පරණ නම්: අයිකනය මත Control-click → Open → Open.
+            "is damaged and can't be opened" පෙන්වුවහොත් Terminal හි: xattr -cr /Applications/PSED.app
+
+            ${{ inputs.notes }}
+          files: ${{ runner.temp }}/rel/PSED.dmg
+          make_latest: false
+          overwrite_files: true
+
+      # ඇප් එකේ යාවත්කාලීන දැනුම්දීම: main හි app-version.json යාවත්කාලීන කරයි
+      - name: Update app-version.json
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          VERSION: ${{ env.APP_VERSION }}
+          NOTES: ${{ inputs.notes }}
+          URL: https://github.com/${{ github.repository }}/releases/download/mac-v${{ env.APP_VERSION }}/PSED.dmg
+          PAGE: https://github.com/${{ github.repository }}/releases/tag/mac-v${{ env.APP_VERSION }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          export SIZE=$(stat -f%z "$RUNNER_TEMP/rel/PSED.dmg")
+          SITE="$RUNNER_TEMP/site"
+          for i in 1 2 3; do
+            rm -rf "$SITE"
+            git clone -q --depth 1 --branch main "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" "$SITE"
+            node "$SRC/.github/scripts/update-app-version.mjs" "$SITE/app-version.json" mac
+            cd "$SITE"
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add app-version.json
+            git commit -q -m "app-version.json: macOS ${VERSION}" || { echo "no change"; break; }
+            if git push -q origin HEAD:main; then echo "app-version.json updated"; break; fi
+            cd "$RUNNER_TEMP"; sleep 5
+          done
+
+      - name: Save build log
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          STATUS: ${{ job.status }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/ci" "$SRC" && cd "$SRC" && touch build.log
+          tail -c 150000 build.log > "$RUNNER_TEMP/ci/build-tail.log"
+          echo '${{ toJSON(steps) }}' > "$RUNNER_TEMP/ci/steps.json"
+          echo "run=${{ github.run_number }} version=$APP_VERSION status=$STATUS sha=${{ github.sha }} ref=${{ github.ref_name }}" > "$RUNNER_TEMP/ci/status.txt"
+          cd "$RUNNER_TEMP/ci"
+          git init -q && git checkout -q -b ci-logs-mac
+          git -c user.name=github-actions -c user.email=actions@github.com add -A
+          git -c user.name=github-actions -c user.email=actions@github.com commit -qm "macos build log run ${{ github.run_number }} ($STATUS)"
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" ci-logs-mac

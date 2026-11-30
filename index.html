@@ -382,6 +382,24 @@
             <div class="download-meta" id="exeMeta">Windows 1.0.1 · 13.8 MB</div>
             <p style="margin-top:12px;font-size:13px;">අවශ්‍ය නම් Chrome browser එකෙන් පහත ලිපිනය විවෘත කර install කිරීමද කළ හැක:<br>https://pali-sinhala-dictionary.github.io/DPSD/</p>
         </div>
+        <div class="download-card mac-download-card">
+            <h3><svg class="icon-inline" viewBox="0 0 24 24"><use href="#icon-laptop"></use></svg> macOS Application</h3>
+            <p>Mac පරිගණක සඳහා .dmg ගොනුව බාගත කර ස්ථාපනය කරන්න. Offline භාවිතයට හැකිය. Intel සහ Apple Silicon (M1–M4) Mac දෙකටම එකම ගොනුවයි; macOS 10.15 හෝ ඊට නව අනුවාදයක් අවශ්‍යයි.</p>
+            <a href="https://github.com/Pali-Sinhala-Dictionary/DPSD/releases" id="macDownloadBtn" class="download-link-btn" target="_blank" rel="noopener" hidden>macOS (.dmg) බාගත කරන්න</a>
+            <div class="download-meta" id="macMeta">macOS ඇප් එක ළඟදීම ලබා ගත හැක.</div>
+            <details class="install-steps">
+                <summary>Mac හි ස්ථාපනය කරන ආකාරය</summary>
+                <ol>
+                    <li>බාගත වූ <b>PSED.dmg</b> ගොනුව විවෘත කර, <b>PSED</b> අයිකනය <b>Applications</b> ෆෝල්ඩරයට ඇදගෙන යන්න (drag).</li>
+                    <li><b>Applications</b> ෆෝල්ඩරයේ ඇති PSED විවෘත කරන්න. <i>“Apple could not verify…”</i> හෝ <i>“PSED Not Opened”</i> පණිවිඩයක් පෙන්වුවහොත් <b>Done</b> ඔබන්න.</li>
+                    <li><b>System Settings → Privacy &amp; Security</b> වෙත ගොස් පහළට scroll කරන්න. <i>“PSED was blocked…”</i> අසල ඇති <b>Open Anyway</b> ඔබා, Mac මුරපදය ඇතුළත් කර නැවත <b>Open Anyway</b> ඔබන්න.</li>
+                    <li>macOS 14 (Sonoma) හෝ ඊට පරණ නම්: PSED අයිකනය මත <b>Control-click</b> (දකුණු ක්ලික්) කර <b>Open</b> → <b>Open</b> ඔබන්න.</li>
+                </ol>
+                <p>මෙය අවශ්‍ය වන්නේ පළමු වරට සහ අලුත් අනුවාදයක් ස්ථාපනය කළ පසු පමණි. ඇප් එක Apple වෙත ලියාපදිංචි (notarize) කර නැති නිසා macOS මෙසේ විමසයි.</p>
+                <p><i>“PSED is damaged and can’t be opened”</i> පෙන්වුවහොත් Terminal ඇප් එකේ පහත විධානය ඇතුළත් කර Enter ඔබන්න:<br><code>xattr -cr /Applications/PSED.app</code></p>
+                <p><b>යාවත්කාලීන කිරීම:</b> අලුත් අනුවාදයක් ඇති විට ඇප් එක විවෘත කළ විට දැනුම්දීමක් පෙන්වයි. ඇප් එක වසා (⌘Q), අලුත් .dmg ගොනුවෙන් PSED නැවත Applications වෙත ඇදගෙන ගොස් <b>Replace</b> ඔබන්න.</p>
+            </details>
+        </div>
     </div>
 
     <!-- 4. INFO / ABOUT TAB -->
