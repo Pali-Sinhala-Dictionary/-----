@@ -1,0 +1,67 @@
+
+added 2 packages in 4s
+
+> dpsd-desktop@1.0.0 prepare-www
+> node ../android-app/scripts/prepare-www.mjs www
+
+www ready: 9 items copied from C:\bc
+build-app-data: pali — 88394 entries
+build-app-data: sien — 96049 entries
+build-app-data: inflections — 924477 rows, 290704 forms
+www/data ready
+
+> dpsd-desktop@1.0.0 set-version
+> node scripts/set-version.mjs
+
+version set: 1.0.0
+app-build.json written: windows
+        Info Looking up installed tauri packages to check mismatched versions...
+[1m[92m    Updating[0m crates.io index
+[1m[92m     Locking[0m 442 packages to highest compatible versions
+[1m[92m      Adding[0m target-lexicon v0.13.5 [1m[93m(available: v0.13.6)[0m
+[1m[92m Downloading[0m crates ...
+[1m[92m  Downloaded[0m brotli-decompressor v6.4.1
+[1m[92m  Downloaded[0m sha2 v0.11.3
+[1m[92m  Downloaded[0m windows-link v0.101.0
+[1m[92m  Downloaded[0m windows-sys v0.101.0
+[1m[92m   Compiling[0m windows-sys v0.61.2
+[1m[92m   Compiling[0m brotli-decompressor v6.4.1
+[1m[92m   Compiling[0m brotli v9.1.3
+[1m[92m   Compiling[0m windows-link v0.101.0
+[1m[92m   Compiling[0m windows-sys v0.101.0
+[1m[92m   Compiling[0m winapi-util v0.1.11
+[1m[92m   Compiling[0m same-file v1.0.6
+[1m[92m   Compiling[0m walkdir v2.5.1
+[1m[92m   Compiling[0m tauri-utils v2.11.0
+[1m[92m   Compiling[0m winreg v0.56.0
+[1m[92m   Compiling[0m dirs-sys v0.5.0
+[1m[92m   Compiling[0m sha2 v0.11.3
+[1m[92m   Compiling[0m embed-resource v3.0.12
+[1m[92m   Compiling[0m tauri-winres v0.3.7
+[1m[92m   Compiling[0m dirs v7.0.0
+[1m[92m   Compiling[0m softbuffer v0.4.8
+[1m[92m   Compiling[0m muda v0.22.0
+[1m[92m   Compiling[0m window-vibrancy v0.8.1
+[1m[92m   Compiling[0m tauri-plugin v2.8.0
+[1m[92m   Compiling[0m tauri-codegen v2.8.0
+[1m[92m   Compiling[0m tauri-build v2.8.0
+[1m[92m   Compiling[0m tauri-runtime v2.13.0
+[1m[92m   Compiling[0m tauri-runtime-wry v2.13.0
+[1m[92m   Compiling[0m tauri v2.13.0
+[1m[92m   Compiling[0m tauri-plugin-opener v2.7.3
+[1m[92m   Compiling[0m tauri-macros v2.8.0
+[1m[92m   Compiling[0m pali-sinhala-dictionary v1.0.0 (C:\bc\desktop-app\src-tauri)
+[1m[92m    Finished[0m `release` profile [optimized] target(s) in 2m 10s
+       Built application at: C:\bc\desktop-app\src-tauri\target\release\PSED.exe
+        Info Patching C:\bc\desktop-app\src-tauri\target\release\PSED.exe with bundle type information: nsis
+ Downloading https://github.com/tauri-apps/binary-releases/releases/download/nsis-3.13/nsis-3.13.zip
+        Info validating hash
+        Info extracting NSIS
+ Downloading https://github.com/tauri-apps/nsis-tauri-utils/releases/download/nsis_tauri_utils-v0.6.1/nsis_tauri_utils.zip
+        Info validating hash
+        Info Target: x64
+ Downloading https://go.microsoft.com/fwlink/p/?LinkId=2124703
+     Running makensis to produce C:\bc\desktop-app\src-tauri\target\release\bundle\nsis\ශබ්දකෝෂය_1.0.0_x64-setup.exe
+    Finished 1 bundle at:
+        C:\bc\desktop-app\src-tauri\target\release\bundle\nsis\ශබ්දකෝෂය_1.0.0_x64-setup.exe (14.75 MiB)
+
