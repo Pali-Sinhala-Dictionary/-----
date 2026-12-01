@@ -1,0 +1,41 @@
+
+added 2 packages in 752ms
+
+> dpsd-desktop@1.0.0 prepare-www
+> node ../android-app/scripts/prepare-www.mjs www
+
+www ready: 9 items copied from /Users/runner/work/DPSD/DPSD/bc
+build-app-data: pali — 88394 entries
+build-app-data: sien — 96049 entries
+build-app-data: inflections — 924477 rows, 290704 forms
+www/data ready
+
+> dpsd-desktop@1.0.0 set-version
+> node scripts/set-version.mjs
+
+version set: 1.0.1
+app-build.json written: mac
+        Info Looking up installed tauri packages to check mismatched versions...
+[1m[92m    Updating[0m crates.io index
+[1m[92m     Locking[0m 442 packages to highest compatible versions
+[1m[92m      Adding[0m target-lexicon v0.13.5 [1m[33m(available: v0.13.6)[0m
+[1m[92m   Compiling[0m pali-sinhala-dictionary v1.0.1 (/Users/runner/work/DPSD/DPSD/bc/desktop-app/src-tauri)
+[1m[92m    Finished[0m `release` profile [optimized] target(s) in 1m 49s
+[1m[92m   Compiling[0m pali-sinhala-dictionary v1.0.1 (/Users/runner/work/DPSD/DPSD/bc/desktop-app/src-tauri)
+[1m[92m    Finished[0m `release` profile [optimized] target(s) in 1m 37s
+       Built application at: /Users/runner/work/DPSD/DPSD/bc/desktop-app/src-tauri/target/universal-apple-darwin/release/PSED
+    Bundling ශබ්දකෝෂය.app (/Users/runner/work/DPSD/DPSD/bc/desktop-app/src-tauri/target/universal-apple-darwin/release/bundle/macos/ශබ්දකෝෂය.app)
+     Signing with identity "-"
+Signing with identity "-"
+Signing /Users/runner/work/DPSD/DPSD/bc/desktop-app/src-tauri/target/universal-apple-darwin/release/bundle/macos/ශබ්දකෝෂය.app/Contents/MacOS/PSED
+/Users/runner/work/DPSD/DPSD/bc/desktop-app/src-tauri/target/universal-apple-darwin/release/bundle/macos/ශබ්දකෝෂය.app/Contents/MacOS/PSED: replacing existing signature
+Signing with identity "-"
+Signing /Users/runner/work/DPSD/DPSD/bc/desktop-app/src-tauri/target/universal-apple-darwin/release/bundle/macos/ශබ්දකෝෂය.app
+/Users/runner/work/DPSD/DPSD/bc/desktop-app/src-tauri/target/universal-apple-darwin/release/bundle/macos/ශබ්දකෝෂය.app: replacing existing signature
+        Warn skipping app notarization, no APPLE_ID & APPLE_PASSWORD & APPLE_TEAM_ID or APPLE_API_KEY & APPLE_API_ISSUER & APPLE_API_KEY_PATH environment variables found
+    Bundling ශබ්දකෝෂය_1.0.1_universal.dmg (/Users/runner/work/DPSD/DPSD/bc/desktop-app/src-tauri/target/universal-apple-darwin/release/bundle/dmg/ශබ්දකෝෂය_1.0.1_universal.dmg)
+     Running bundle_dmg.sh
+    Cleaning /Users/runner/work/DPSD/DPSD/bc/desktop-app/src-tauri/target/universal-apple-darwin/release/bundle/macos/ශබ්දකෝෂය.app
+    Finished 1 bundle at:
+        /Users/runner/work/DPSD/DPSD/bc/desktop-app/src-tauri/target/universal-apple-darwin/release/bundle/dmg/ශබ්දකෝෂය_1.0.1_universal.dmg (29.83 MiB)
+
