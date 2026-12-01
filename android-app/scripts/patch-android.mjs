@@ -23,6 +23,18 @@ const javaDir = join(appDir, 'src', 'main', 'java', 'com', 'yogasrama', 'psu');
 must(existsSync(join(javaDir, 'MainActivity.java')), 'MainActivity.java not found in ' + javaDir);
 for (const f of ['MainActivity.java', 'AppBarsPlugin.java']) cpSync(resolve(here, '..', 'native', f), join(javaDir, f));
 
+// 1c) icon එක යටින් පෙනෙන නම (launcher label) — capacitor.config.json හි appName ("ශබ්දකෝෂය")
+{
+  const sf = join(resDir, 'values', 'strings.xml');
+  const appName = JSON.parse(readFileSync(resolve(here, '..', 'capacitor.config.json'), 'utf8')).appName;
+  let sx = readFileSync(sf, 'utf8');
+  sx = sx.replace(/(<string name="app_name">)[^<]*(<\/string>)/, `$1${appName}$2`)
+         .replace(/(<string name="title_activity_main">)[^<]*(<\/string>)/, `$1${appName}$2`);
+  writeFileSync(sf, sx);
+  must(sx.includes(`<string name="app_name">${appName}</string>`), 'app_name not set in strings.xml');
+  console.log('launcher label (app_name):', appName);
+}
+
 // 2) AndroidManifest: අමතර අවසර අවශ්‍ය නැත (ශබ්දකෝෂය සම්පූර්ණයෙන්ම offline; INTERNET Capacitor විසින්ම එක් කරයි)
 
 // 3) app/build.gradle: අනුවාදය + signing

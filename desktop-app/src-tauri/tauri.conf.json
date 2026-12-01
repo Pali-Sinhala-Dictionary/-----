@@ -1,6 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "PSED",
+  "productName": "ශබ්දකෝෂය",
+  "mainBinaryName": "PSED",
   "version": "1.0.0",
   "identifier": "io.github.pali-sinhala-dictionary.dpsd",
   "build": {
@@ -27,8 +28,7 @@
   "bundle": {
     "active": true,
     "targets": [
-      "nsis",
-      "msi"
+      "nsis"
     ],
     "publisher": "Pali-Sinhala Explanatory Dictionary",
     "copyright": "Pali-Sinhala Explanatory Dictionary (PSED) — pali-sinhala-dictionary.github.io/DPSD",
@@ -48,10 +48,8 @@
       },
       "nsis": {
         "installMode": "both",
-        "displayLanguageSelector": false
-      },
-      "wix": {
-        "language": "en-US"
+        "displayLanguageSelector": false,
+        "installerHooks": "./windows/hooks.nsh"
       }
     },
     "macOS": {

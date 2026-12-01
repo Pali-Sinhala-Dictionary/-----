@@ -12,7 +12,7 @@
       zip එකක් push කළ පසු එම Action එක sw.js commit එකක් යවන නිසා, ඊළඟ push
       එකට පෙර  git pull --rebase  කරන්න.
    ===================================================================== */
-const APP_VERSION = '4.70';
+const APP_VERSION = '4.71';
 
 const DATA_FILES = {
   'dictionary.zip': '9240b2ab82',

@@ -21,6 +21,8 @@ on:
         description: 'අලුත් දේ (ඇප් එකේ යාවත්කාලීන දැනුම්දීමේ පෙන්වයි; නව පේළියකට \n). හිස්ව තැබිය හැක'
         required: false
         default: ''
+  push:
+    branches: [apps]   # සංවර්ධනය සඳහා පමණි (release / app-version.json නොකරයි)
 
 permissions:
   contents: write   # release, app-version.json (main), build log (ci-logs-mac)
@@ -115,11 +117,12 @@ jobs:
             • PSED.dmg — Intel සහ Apple Silicon (M1/M2/M3/M4) Mac දෙකටම. macOS 10.15 හෝ ඊට නව.
 
             ස්ථාපනය:
-            1. PSED.dmg විවෘත කර PSED අයිකනය Applications ෆෝල්ඩරයට ඇදගෙන යන්න.
-            2. Applications හි PSED විවෘත කරන්න. "Apple could not verify…" පෙන්වුවහොත් Done ඔබන්න.
-            3. System Settings → Privacy & Security → පහළට scroll කර PSED අසල Open Anyway ඔබන්න (මුරපදය ඇතුළත් කර නැවත Open Anyway).
+            1. PSED.dmg විවෘත කර ශබ්දකෝෂය අයිකනය Applications ෆෝල්ඩරයට ඇදගෙන යන්න.
+            2. Applications හි ශබ්දකෝෂය විවෘත කරන්න. "Apple could not verify…" පෙන්වුවහොත් Done ඔබන්න.
+            3. System Settings → Privacy & Security → පහළට scroll කර ශබ්දකෝෂය අසල Open Anyway ඔබන්න (මුරපදය ඇතුළත් කර නැවත Open Anyway).
                macOS 14 (Sonoma) හෝ ඊට පරණ නම්: අයිකනය මත Control-click → Open → Open.
-            "is damaged and can't be opened" පෙන්වුවහොත් Terminal හි: xattr -cr /Applications/PSED.app
+            "is damaged and can't be opened" පෙන්වුවහොත් Terminal හි: xattr -cr "/Applications/ශබ්දකෝෂය.app"
+            පරණ PSED ඇප් එක Applications හි ඇත්නම් එය Trash වෙත දමන්න (නව ඇප් එකේ නම ශබ්දකෝෂය).
 
             ${{ inputs.notes }}
           files: ${{ runner.temp }}/rel/PSED.dmg

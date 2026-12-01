@@ -3840,7 +3840,7 @@ function showAppUpdateDialog(platform, info, installed) {
     const date = formatUpdateDate(info.date);
     const notes = String(info.notes || '').trim();
     const howTo = isMac
-        ? 'යාවත්කාලීන කරන්න එබූ විට .dmg ගොනුව බාගත වේ. මෙම ඇප් එක වසා (⌘Q), බාගත වූ ගොනුව විවෘත කර PSED අයිකනය Applications ෆෝල්ඩරයට ඇදගෙන ගොස් Replace ඔබන්න. ' +
+        ? 'යාවත්කාලීන කරන්න එබූ විට .dmg ගොනුව බාගත වේ. මෙම ඇප් එක වසා (⌘Q), බාගත වූ ගොනුව විවෘත කර ශබ්දකෝෂය අයිකනය Applications ෆෝල්ඩරයට ඇදගෙන ගොස් Replace ඔබන්න. ' +
           'ඉන්පසු ඇප් එක විවෘත නොවේ නම් System Settings → Privacy & Security හි Open Anyway ඔබන්න.'
         : isWin
         ? 'යාවත්කාලීන කරන්න එබූ විට Setup ගොනුව බාගත වේ. බාගත වූ පසු එය විවෘත කර ස්ථාපනය කරන්න — පවතින ඇප් එක ඉවත් කිරීම අවශ්‍ය නැත.'

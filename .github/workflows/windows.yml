@@ -2,9 +2,10 @@
 #  Pali-Sinhala Explanatory Dictionary (PSED) — offline Windows app (Tauri) build
 #  අවශ්‍ය විට පමණක්:  GitHub → Actions → "Windows build" → Run workflow → version (උදා: 1.0.0) → Run workflow
 #  ප්‍රතිඵලය: එම run එකේ "Artifacts" යටතේ  dpsd-windows-…
-#    • PSED_x.y.z_x64-setup.exe  — install කිරීමේදී තෝරාගත හැක:
+#    • PSED-Setup.exe — install කිරීමේදී තෝරාගත හැක (icon එක යටින් නම: ශබ්දකෝෂය):
 #        "මට පමණක්" (Administrator අවසර අවශ්‍ය නැත)  හෝ  "සියලු පරිශීලකයින්ට" (Administrator)
-#    • PSED_x.y.z_x64_en-US.msi   — සියලු පරිශීලකයින්ට (Administrator / IT deployment)
+#    (MSI නැත: MSI ආකෘතියට සිංහල ඇප් නාමයක් දැරිය නොහැක.)
+#    පරණ නමින් (PSED / PSU) ස්ථාපිත ඇප් එක installer එක විසින්ම ඉවත් කරයි (src-tauri/windows/hooks.nsh).
 # =====================================================================
 name: Windows build
 
@@ -73,7 +74,7 @@ jobs:
           npm run set-version 2>&1 | tee -a ../build.log
 
       - id: tauri
-        name: Build installer (.exe + .msi)
+        name: Build installer (.exe)
         working-directory: C:/bc/desktop-app
         run: npx tauri build 2>&1 | tee -a ../build.log
 
@@ -83,7 +84,6 @@ jobs:
           name: dpsd-windows-v${{ env.APP_VERSION }}
           path: |
             C:/bc/desktop-app/src-tauri/target/release/bundle/nsis/*.exe
-            C:/bc/desktop-app/src-tauri/target/release/bundle/msi/*.msi
           if-no-files-found: error
 
       # GitHub Releases: installer ගොනු (සෘජු බාගත කිරීම). Android release එක "Latest" ලෙස තබා ගැනීමට මෙය Latest නොකරයි.
@@ -92,7 +92,6 @@ jobs:
         run: |
           mkdir -p /c/rel
           cp /c/bc/desktop-app/src-tauri/target/release/bundle/nsis/*.exe "/c/rel/PSED-Setup.exe"
-          cp /c/bc/desktop-app/src-tauri/target/release/bundle/msi/*.msi "/c/rel/PSED.msi"
 
       - name: Publish GitHub Release
         if: github.event_name == 'workflow_dispatch'
@@ -104,13 +103,12 @@ jobs:
           body: |
             Pali-Sinhala Explanatory Dictionary (PSED) — Windows ${{ env.APP_VERSION }} (offline)
             • PSED-Setup.exe — install කිරීමේදී "මට පමණක්" (Administrator අවශ්‍ය නැත) හෝ "සියලු පරිශීලකයින්ට" තෝරන්න.
-            • PSED.msi — Administrator ලවා සියලු පරිශීලකයින්ට.
+            • ස්ථාපනය කළ පසු icon එක යටින් "ශබ්දකෝෂය" ලෙස පෙනේ. පරණ PSED / PSU ඇප් එක ඇත්නම් එය ස්වයංක්‍රීයව ඉවත් වේ (සැකසුම් ඉතිරි වේ).
             "Windows protected your PC" පෙන්වුවහොත්: More info → Run anyway.
 
             ${{ inputs.notes }}
           files: |
             C:/rel/PSED-Setup.exe
-            C:/rel/PSED.msi
           make_latest: false
           overwrite_files: true
 
