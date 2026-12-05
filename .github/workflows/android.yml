@@ -129,13 +129,13 @@ jobs:
       # GitHub Releases: zip නොකළ APK එක (සෘජු බාගත කිරීම). සෑම නව version එකක්ම "Latest" ලෙස සලකුණු වේ:
       #   https://github.com/Pali-Sinhala-Dictionary/DPSD/releases/latest/download/PSED.apk
       - name: Prepare release file
-        if: github.event_name == 'workflow_dispatch' && env.KS_FILE != ''
+        if: github.event_name == 'workflow_dispatch' && env.KS_FILE != '' && github.ref == 'refs/heads/main'   # පරීක්ෂණ branch build එකක් release / අනුවාදය නොකරයි
         run: |
           mkdir -p release
           cp android-app/android/app/build/outputs/apk/release/app-release.apk release/PSED.apk
 
       - name: Publish GitHub Release
-        if: github.event_name == 'workflow_dispatch' && env.KS_FILE != ''
+        if: github.event_name == 'workflow_dispatch' && env.KS_FILE != '' && github.ref == 'refs/heads/main'   # පරීක්ෂණ branch build එකක් release / අනුවාදය නොකරයි
         uses: softprops/action-gh-release@v2
         with:
           tag_name: android-v${{ env.VERSION_NAME }}
@@ -154,7 +154,7 @@ jobs:
       # ඇප් එකේ යාවත්කාලීන දැනුම්දීම: main හි app-version.json හි "android_apk" කොටස යාවත්කාලීන කරයි
       # (GitHub APK ඇප් වලට පමණි — "android" කොටස 1.0.4 හි ස්ථිරව නවතා ඇත; Play Store ඇප් එක Play හරහා පමණක් යාවත්කාලීන වේ)
       - name: Update app-version.json
-        if: github.event_name == 'workflow_dispatch' && env.KS_FILE != ''
+        if: github.event_name == 'workflow_dispatch' && env.KS_FILE != '' && github.ref == 'refs/heads/main'   # පරීක්ෂණ branch build එකක් release / අනුවාදය නොකරයි
         env:
           VERSION: ${{ env.VERSION_NAME }}
           NOTES: ${{ inputs.notes }}

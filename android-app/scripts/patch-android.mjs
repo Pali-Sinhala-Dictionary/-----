@@ -67,7 +67,16 @@ if (!g.includes('com.google.android.play:app-update')) {
   must(/dependencies\s*\{/.test(g), 'dependencies block not found');
   g = g.replace(/dependencies\s*\{/, `dependencies {\n    implementation "com.google.android.play:app-update:2.1.0"`);
 }
+// R8: භාවිත නොවන කේතය / සම්පත් ඉවත් කිරීම (classes.dex 7.4MB → ~1.2MB පමණ). Play Store Android 9+ උපාංගවලට dex සම්පීඩනය
+// නොකර යවන නිසා මෙයින් ස්ථාපිත ප්‍රමාණය ~6MB කින් අඩු වේ. Capacitor / අපගේ කේතය native/proguard-rules.pro මගින් රැකේ.
+if (/minifyEnabled(\s*=?\s*)false/.test(g)) {
+  g = g.replace(/minifyEnabled(\s*=?\s*)false/, (_, sp) => `minifyEnabled${sp}true\n            shrinkResources${sp}true`);
+  g = g.replace(/getDefaultProguardFile\(\s*['"]proguard-android\.txt['"]\s*\)/, "getDefaultProguardFile('proguard-android-optimize.txt')");
+} else console.warn('patch-android: minifyEnabled false not found — R8 not enabled');
 writeFileSync(gf, g);
+const pr = join(appDir, 'proguard-rules.pro');
+const rules = existsSync(pr) ? readFileSync(pr, 'utf8') : '';
+if (!rules.includes('# dpsd keep rules')) writeFileSync(pr, rules + '\n' + readFileSync(resolve(here, '..', 'native', 'proguard-rules.pro'), 'utf8'));
 
 // 4) ස්ථාපිත අනුවාදය ඇප් එක ඇතුළේ (script.js → යාවත්කාලීන දැනුම්දීම සඳහා)
 const pub = join(appDir, 'src', 'main', 'assets', 'public');
